@@ -107,3 +107,8 @@ websockets==16.0
 wrapt==2.1.2
 xxhash==3.7.0
 zstandard==0.25.0
+
+# === Database & Auth (migrated from Java backend) ===
+SQLAlchemy>=2.0,<3.0
+aiomysql>=0.2.0
+PyJWT>=2.8.0

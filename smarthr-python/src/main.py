@@ -1,29 +1,28 @@
-"""
-SmartHR Python AI 服务 - FastAPI 入口
-多智能体招聘平台
+﻿"""SmartHR Python AI Service - FastAPI entry point.
+
+Merged backend: business APIs + AI/RAG services.
 """
 
 import sys
 import os
 
-# Add src to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from src.api import health, resume, interview, knowledge, job, rag
+from fastapi.responses import JSONResponse
 
+from src.api import auth, company, health, jobs, resumes, interview, knowledge, rag, system_config
 from src.config import settings
+from src.response import UnifiedError, error
 
 app = FastAPI(
     title=settings.app_name,
-    description="SmartHR 多智能体招聘平台 AI 服务",
-    version="1.0.0"
+    description="SmartHR multi-agent intelligent recruitment platform",
+    version="1.0.0",
 )
 
-# CORS 中间件
-# Python 服务仅由 Java 经 Docker 内网调用，不直接面向浏览器；默认不放行任何跨域来源，
-# 也不再使用 "*" + allow_credentials=True 的危险组合。如需放行，配置 PYTHON_CORS_ORIGINS。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -32,27 +31,48 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 注册路由
-app.include_router(health.router, tags=["健康检查"])
-app.include_router(resume.router, tags=["简历"])
-app.include_router(interview.router, tags=["面试"])
-app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识库"])
-app.include_router(job.router, tags=["岗位"])
+
+@app.exception_handler(UnifiedError)
+async def handle_unified_error(request: Request, exc: UnifiedError):
+    return JSONResponse(
+        status_code=exc.code if 100 <= exc.code <= 599 else 400,
+        content=error(exc.message, exc.code, exc.data),
+    )
+
+
+@app.exception_handler(HTTPException)
+async def handle_http_exception(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error(str(exc.detail), exc.status_code),
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request: Request, exc: RequestValidationError):
+    first = exc.errors()[0] if exc.errors() else {}
+    field = ".".join(str(loc) for loc in first.get("loc", []) if loc != "body")
+    msg = f"{field}: {first.get('msg', 'Validation error')}" if field else first.get("msg", "Validation error")
+    return JSONResponse(status_code=422, content=error(msg, 422))
+
+
+app.include_router(auth.router)
+app.include_router(company.router)
+app.include_router(jobs.router)
+app.include_router(resumes.router)
+app.include_router(health.router, tags=["Health"])
+app.include_router(interview.router, tags=["Interview"])
+app.include_router(knowledge.router, prefix="/api/knowledge", tags=["Knowledge"])
 app.include_router(rag.router)
+app.include_router(system_config.router)
+
 
 @app.get("/")
 async def root():
-    return {
-        "service": "SmartHR Python AI 服务",
-        "version": "1.0.0",
-        "status": "running"
-    }
+    return {"service": "SmartHR Python AI Service", "version": "1.0.0", "status": "running"}
+
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(
-        "main:app",
-        host=settings.host,
-        port=settings.port,
-        reload=settings.debug
-    )
+
+    uvicorn.run("main:app", host=settings.host, port=settings.port, reload=settings.debug)

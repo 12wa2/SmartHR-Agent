@@ -1,4 +1,4 @@
-version: '3.8'
+﻿version: '3.8'
 
 services:
   mysql:
@@ -48,28 +48,6 @@ services:
     networks:
       - smarthr-network
 
-  java-backend:
-    build: ./smarthr-java
-    container_name: smarthr-java
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/smarthr?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
-      SPRING_REDIS_HOST: redis
-      SPRING_REDIS_PORT: 6379
-      AI_SERVICE_URL: http://python-backend:8001
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_EXPIRATION: 86400000
-    ports:
-      - "8080:8080"
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - smarthr-network
-
   python-backend:
     build: ./smarthr-python
     container_name: smarthr-python
@@ -85,7 +63,8 @@ services:
       CHROMA_PORT: 8000
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
-    # Python AI 服务不映射公网端口：仅由 java-backend 通过 Docker 内网 (python-backend:8001) 访问，
+      JWT_SECRET: ${JWT_SECRET}
+    # Python 后端不映射公网端口：仅由 frontend (Nginx) 通过 Docker 内网 (python-backend:8001) 代理访问，
     # 避免外部直连无鉴权的 AI 接口。本机调试可临时用: docker compose exec 或单独加映射。
     expose:
       - "8001"
@@ -105,7 +84,7 @@ services:
     ports:
       - "80:80"
     depends_on:
-      - java-backend
+
       - python-backend
     networks:
       - smarthr-network

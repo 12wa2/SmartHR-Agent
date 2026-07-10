@@ -1,5 +1,7 @@
 # SmartHR 最终收尾进度
 
+> 架构变更说明：本文档记录的是早期 Java(Spring Boot) + Python(FastAPI) + Vue 三段式架构的开发进度。后续已将 Java 业务后端完整迁移为纯 Python(FastAPI + SQLAlchemy)，当前项目为 Vue 3 前端 + 单一 Python 后端，不再包含任何 Java/Spring 依赖。下文中涉及 Java 的描述均为历史记录。
+
 ## Current Goal
 
 将 SmartHR 收尾到可演示的 HR 闭环产品：岗位 -> 知识库 -> 简历 -> 匹配 -> 面试 -> 报告 -> RAG 评测。

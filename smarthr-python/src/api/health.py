@@ -1,4 +1,4 @@
-"""
+﻿"""
 健康检查 API
 """
 
@@ -81,3 +81,39 @@ async def dependency_health_check() -> Dict[str, Any]:
 async def api_dependency_health_check() -> Dict[str, Any]:
     """兼容 Nginx /python/ 路由重写后的依赖健康检查路径。"""
     return await _dependency_health_check()
+
+
+@router.get("/api/health/db-status")
+async def db_status():
+    """Check MySQL + Redis + Chroma connectivity."""
+    from src.response import success
+
+    status: Dict[str, Any] = {}
+
+    try:
+        from sqlalchemy import text
+        from src.db.database import engine
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        status["mysql"] = True
+    except Exception as e:
+        status["mysql"] = False
+        status["mysql_error"] = str(e)
+
+    try:
+        from src.services.redis_service import redis_service
+        pong = redis_service.client.ping()
+        status["redis"] = pong == "PONG" if isinstance(pong, str) else True
+    except Exception as e:
+        status["redis"] = False
+        status["redis_error"] = str(e)
+
+    try:
+        from src.services.vector_store import vector_store_service
+        vector_store_service.client.heartbeat()
+        status["chroma"] = True
+    except Exception as e:
+        status["chroma"] = False
+        status["chroma_error"] = str(e)
+
+    return success(status)

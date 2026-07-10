@@ -2,10 +2,8 @@
 
 > **面向 HR 的多 Agent 智能招聘辅助系统** —— 把"岗位 → 知识库 → 简历 → 匹配 → 面试 → 报告 → RAG 评测"串成一条带证据的闭环。
 
-[![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
-[![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-Agents-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
@@ -44,8 +42,7 @@
 | 层 | 选型 |
 | --- | --- |
 | **前端** | Vue 3 · Vite 5 · Element Plus · Pinia · Vue Router · ECharts · vue-quill |
-| **Java 业务后端** | Spring Boot 3.2 · Spring Security · Spring Data JPA · Spring Data Redis · JJWT 0.12 · SpringDoc OpenAPI |
-| **Python AI 服务** | FastAPI · LangChain · **LangGraph**(多 Agent 编排)· RAGas · Sentence-Transformers(BGE) |
+| **后端** | FastAPI · SQLAlchemy 2.0(async) · LangChain · **LangGraph**(多 Agent 编排) · RAGas · Sentence-Transformers(BGE) |
 | **数据** | MySQL 8 · Redis 7 · **Chroma 0.5**(向量库) |
 | **Embedding** | 本地 `bge-base-zh-v1.5`(768 维,通过 volume 挂载,不进镜像) |
 | **LLM** | DeepSeek(默认,OpenAI-compatible 接口,可替换) |
@@ -64,20 +61,19 @@
                        ┌───────────▼───────────┐
                        │  frontend 容器 Nginx  │
                        │  Vue 3 静态文件 + API  │
-                       │  反代 (/api → Java)    │
-                       └───┬───────────────┬───┘
-                           │               │
-                ┌──────────▼──────┐   ┌────▼────────────┐
-                │  java-backend   │   │  python-backend │  (内网)
-                │  :8080          │◄──┤  :8001           │
-                │  业务/鉴权/JPA  │   │  RAG/匹配/面试  │
-                └─┬──────┬─────┬──┘   └─┬──────┬─────┬──┘
-                  │      │     │        │      │     │
-                  ▼      ▼     ▼        ▼      ▼     ▼
-                MySQL  Redis  Chroma  (共享上述基础设施)
+                       │  反代 (/api -> Python)  │
+                       └───────────┬───────────┘
+                                   │
+                       ┌───────────▼───────────┐
+                       │  python-backend       │  (内网 :8001)
+                       │  业务/鉴权 + RAG/匹配/面试  │
+                       └─┬──────┬─────┬────────┘
+                         │      │     │
+                         ▼      ▼     ▼
+                       MySQL  Redis  Chroma
 ```
 
-**对外只暴露 `80/443`**。MySQL / Redis / Chroma / Java / Python 全部走 Docker 内部网络,不映射公网端口。Python 也不再有 `/uploads/` 静态目录与前端 `/python/` 反代(P0 加固)。
+**对外只暴露 `80/443`**。MySQL / Redis / Chroma / Python 全部走 Docker 内部网络,不映射公网端口。后端不再有 `/uploads/` 静态目录与前端 `/python/` 反代(P0 加固)。
 
 ---
 
@@ -91,14 +87,7 @@ SmartHR/
 │       │                             # resume / interview / report / config
 │       ├── api/ · components/ · router/ · stores/ · styles/
 │
-├── smarthr-java/                     # Spring Boot 业务后端
-│   └── src/main/java/com/smarthr/
-│       ├── config/                   # SecurityConfig · JwtTokenProvider
-│       ├── controller/               # Auth / Job / Resume / Interview / Config …
-│       ├── service/                  # 业务服务层
-│       └── util/FileUploadValidator  # 上传白名单 + 魔数校验
-│
-├── smarthr-python/                   # FastAPI AI / RAG 服务
+├── smarthr-python/                   # FastAPI 后端(业务鉴权 + AI / RAG)
 │   └── src/
 │       ├── agents/                   # LangGraph 多 Agent:面试官 / 技能评估
 │       │                             # 行为分析 / 报告生成 / 编排图
@@ -151,7 +140,7 @@ RAGAS_MODE=heuristic
 ### 2. 构建并启动
 
 ```bash
-docker compose build frontend java-backend python-backend
+docker compose build frontend python-backend
 docker compose up -d
 docker compose ps
 ```
@@ -204,11 +193,9 @@ TAG="v1"
 docker login --username=<ACR 用户名> $REG
 
 docker tag smarthr-frontend:latest       $REG/$NS/smarthr-frontend:$TAG
-docker tag smarthr-java-backend:latest   $REG/$NS/smarthr-java-backend:$TAG
 docker tag smarthr-python-backend:latest $REG/$NS/smarthr-python-backend:$TAG
 
 docker push $REG/$NS/smarthr-frontend:$TAG
-docker push $REG/$NS/smarthr-java-backend:$TAG
 docker push $REG/$NS/smarthr-python-backend:$TAG
 ```
 
@@ -219,7 +206,7 @@ docker push $REG/$NS/smarthr-python-backend:$TAG
 参考仓库根目录的 [`docker-compose.example.yml`](./docker-compose.example.yml),核心原则:
 
 - 所有服务走同一 `smarthr-network`
-- MySQL / Redis / Chroma / Java / Python 全部 `expose`(不映射公网)
+- MySQL / Redis / Chroma / Python 全部 `expose`(不映射公网)
 - 前端只暴露到 `127.0.0.1:8088`,由宿主机 Nginx 提供 HTTPS
 
 ```bash
@@ -311,12 +298,12 @@ RAGAS_TIMEOUT_SECONDS=120
 
 ## 🔒 安全(P0 已加固)
 
-- ✅ **对外暴露面**:删除前端 `/python/` 反代、删除 `/uploads/` 静态目录,Python 仅 Java 内网调用
+- ✅ **对外暴露面**:删除前端 `/python/` 反代、删除 `/uploads/` 静态目录,后端仅 Docker 内网调用
 - ✅ **上传校验**:扩展名白名单 + 文件头魔数(magic bytes)双重校验,阻止脚本伪装成 PDF/DOCX
 - ✅ **LLM Key**:`/api/config/llm` 仅 ADMIN 可读写,读接口只返回掩码,写接口收到掩码不覆盖原值
 - ✅ **注册越权**:注册角色仅允许 `HR` / `INTERVIEWER`,`ADMIN` 被降级,阻断垂直越权
 - ✅ **JWT 弱密钥**:启动 fail-closed,拒绝空 / <32 字节 / 已知默认值的 `JWT_SECRET`
-- ✅ **API 文档**:Swagger / Knife4j / OpenAPI 默认 `denyAll`,仅 `app.api-docs.public=true` 时放行
+- ✅ **API 文档**:FastAPI `/docs`、`/redoc` 默认不对外暴露(后端仅 Docker 内网,公网不可达)
 - ✅ **CORS**:Python 默认不放行跨域,`PYTHON_CORS_ORIGINS` 显式配置
 
 部署侧请同样遵守:

@@ -1,4 +1,4 @@
-# SmartHR Python 服务配置
+﻿# SmartHR Python 服务配置
 
 import os
 from pydantic_settings import BaseSettings
@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8001
 
-    # CORS：Python 服务不直接面向浏览器（前端只经 Java 网关访问），默认不放行任何跨域来源。
+    # CORS：Python 服务不直接面向浏览器，默认不放行任何跨域来源。
     # 如确需放行，用逗号分隔在 PYTHON_CORS_ORIGINS 中配置具体来源（不要使用 *）。
     cors_allow_origins: str = os.getenv("PYTHON_CORS_ORIGINS", "")
 
@@ -82,9 +82,21 @@ class Settings(BaseSettings):
     redis_port: int = int(os.getenv("REDIS_PORT", "6379"))
     redis_db: int = int(os.getenv("REDIS_DB", "0"))
 
-    # Java 后端回调地址
-    java_backend_url: str = os.getenv("JAVA_BACKEND_URL", "http://localhost:8080")
 
+    # MySQL database
+    db_host: str = os.getenv('DB_HOST', 'localhost')
+    db_port: int = int(os.getenv('DB_PORT', '3306'))
+    db_user: str = os.getenv('DB_USER', 'smarthr')
+    db_password: str = os.getenv('DB_PASSWORD', 'smarthr123')
+    db_name: str = os.getenv('DB_NAME', 'smarthr')
+
+    @property
+    def database_url(self) -> str:
+        return f'mysql+aiomysql://{self.db_user}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}?charset=utf8mb4'
+
+    # JWT config (HS256 + userId/role/companyId claims)
+    jwt_secret: str = os.getenv('JWT_SECRET', '')
+    jwt_expiration_seconds: int = int(os.getenv('JWT_EXPIRATION', '86400'))
     class Config:
         env_file = ".env"
         case_sensitive = False
