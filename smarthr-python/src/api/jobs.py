@@ -1,4 +1,4 @@
-﻿"""Job CRUD + extract-tags API.
+"""Job CRUD + extract-tags API.
 
 Job CRUD API at /api/jobs (plural).
 The existing /api/job (singular) router remains as an internal AI endpoint.
@@ -31,6 +31,21 @@ class JobRequest(BaseModel):
     status: Optional[str] = None
 
 
+def _normalize_skills(skills: Optional[str]) -> Optional[str]:
+    """Normalize skills to a valid JSON string (jobs.skills column is JSON type).
+
+    None/empty -> None; valid JSON -> as-is; comma-separated string -> JSON array.
+    """
+    if not skills:
+        return None
+    try:
+        json.loads(skills)
+        return skills
+    except (json.JSONDecodeError, TypeError):
+        pass
+    items = [s.strip() for s in skills.split(",") if s.strip()]
+    return json.dumps(items, ensure_ascii=False)
+
 def _job_dict(job: Job) -> dict:
     return {
         "id": job.id,
@@ -60,13 +75,14 @@ async def create_job(
         requirements=request.requirements,
         department=request.department,
         company_id=user.company_id,
-        skills=request.skills,
+        skills=_normalize_skills(request.skills),
         experience_years=request.experienceYears,
         education_level=request.educationLevel,
         status=request.status or "OPEN",
     )
     db.add(job)
     await db.flush()
+    await db.refresh(job)
     return success(_job_dict(job))
 
 
@@ -118,11 +134,12 @@ async def update_job(
     job.description = request.description
     job.requirements = request.requirements
     job.department = request.department
-    job.skills = request.skills
+    job.skills = _normalize_skills(request.skills)
     job.experience_years = request.experienceYears
     job.education_level = request.educationLevel
     job.status = request.status
     await db.flush()
+    await db.refresh(job)
     return success(_job_dict(job))
 
 

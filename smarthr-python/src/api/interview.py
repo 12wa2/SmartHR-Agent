@@ -1,4 +1,4 @@
-﻿"""Interview session API: state persistence, evidence preparation, LangGraph scheduling.
+"""Interview session API: state persistence, evidence preparation, LangGraph scheduling.
 
 Interview API + service logic.
 All endpoints return UnifiedResponse format with JWT auth.
@@ -33,7 +33,7 @@ class CreateSessionRequest(BaseModel):
     jobDescription: Optional[str] = Field(default=None, alias="jobDescription")
     resumeText: Optional[str] = Field(default=None, alias="resumeText")
 
-    model_config = {"populate_by_name": True}
+    model_config = {"populate_by_name": True, "coerce_numbers_to_str": True}
 
 
 class SendMessageRequest(BaseModel):

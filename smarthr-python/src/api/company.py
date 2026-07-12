@@ -1,4 +1,4 @@
-﻿"""Company CRUD API.
+"""Company CRUD API.
 
 Company CRUD API:
 - POST: ADMIN only
@@ -47,6 +47,7 @@ async def create_company(
     company = Company(name=request.name, industry=request.industry, description=request.description)
     db.add(company)
     await db.flush()
+    await db.refresh(company)
     return success(_company_dict(company))
 
 

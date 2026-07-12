@@ -148,6 +148,7 @@ async def upload_document(
     )
     db.add(doc)
     await db.flush()
+    await db.refresh(doc)
 
     return success(_doc_dict(doc), "Document uploaded")
 

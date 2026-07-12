@@ -1,4 +1,4 @@
-﻿"""Resume CRUD + parse + match API.
+"""Resume CRUD + parse + match API.
 
 Resume API at /api/resumes (plural).
 The existing /api/resume (singular) router remains as internal AI endpoints.
@@ -156,6 +156,7 @@ async def upload_resume(
     )
     db.add(resume)
     await db.flush()
+    await db.refresh(resume)
     return success(_resume_dict(resume))
 
 
