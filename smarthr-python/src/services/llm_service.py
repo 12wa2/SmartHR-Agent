@@ -4,9 +4,10 @@ LLM 服务 - 多 LLM 提供商的统一接口
 """
 
 import os
-from typing import Optional, Dict, Any
+import json
+from typing import Optional, Dict, Any, List, Callable
 from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from src.config import settings
 
 
@@ -110,6 +111,59 @@ class LLMService:
         messages.append({"role": "user", "content": prompt})
         return self.chat(messages)
 
+    def generate_with_tools(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_executor: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
+    ) -> Dict[str, Any]:
+        """Support tool-calling generation (sync). LLM autonomously decides
+        whether to call tools; results are fed back before final reply.
+        Does not affect existing generate / chat. Returns dict."""
+        client = self._get_client()
+
+        if self.provider == "anthropic" or not tools:
+            return {"content": self.generate(prompt, system_prompt), "tool_calls": []}
+
+        messages = []
+        if system_prompt:
+            messages.append(SystemMessage(content=system_prompt))
+        messages.append(HumanMessage(content=prompt))
+
+        bound_client = client.bind_tools(tools)
+        all_tool_calls: List[Dict[str, Any]] = []
+
+        for _ in range(2):
+            response = bound_client.invoke(messages)
+
+            if not response.tool_calls:
+                return {"content": response.content, "tool_calls": all_tool_calls}
+
+            messages.append(response)
+            for tool_call in response.tool_calls:
+                tool_name = tool_call["name"]
+                tool_args = tool_call.get("args", {})
+                all_tool_calls.append({"name": tool_name, "args": tool_args})
+
+                tool_result = ""
+                if tool_executor:
+                    try:
+                        result = tool_executor(tool_name, tool_args)
+                        tool_result = (
+                            json.dumps(result, ensure_ascii=False, default=str)
+                            if not isinstance(result, str)
+                            else result
+                        )
+                    except Exception as exc:
+                        tool_result = f"tool error: {exc}"
+
+                messages.append(ToolMessage(
+                    content=str(tool_result),
+                    tool_call_id=tool_call["id"],
+                ))
+
+        return {"content": response.content if response else "", "tool_calls": all_tool_calls}
 
 # 全局实例
 llm_service = LLMService()

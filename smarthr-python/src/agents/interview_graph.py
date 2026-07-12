@@ -31,6 +31,7 @@ class InterviewState(TypedDict, total=False):
     candidate_message: str
     previous_question_text: str
     turn_eval_type: str
+    tool_verification: Optional[Dict[str, Any]]
 
 
 def create_interview_graph():
@@ -105,6 +106,7 @@ def _skill_evaluator_node(state: InterviewState) -> InterviewState:
     """更新技术维度评分。"""
     _evaluate_answer_into_state(state, "TECHNICAL")
     state["current_agent"] = "SKILL"
+    _verify_with_tools(state)
     return state
 
 
@@ -218,6 +220,23 @@ def _generate_next_question(state: InterviewState) -> InterviewState:
     state["questions_asked"] = questions_asked + 1
     state["is_complete"] = False
     return state
+
+
+def _verify_with_tools(state: InterviewState) -> None:
+    """Tool-based autonomous claim verification (incremental, failures are silent)."""
+    try:
+        from src.agents.skill_evaluator import SkillEvaluatorAgent
+
+        candidate_message = state.get("candidate_message") or ""
+        if not candidate_message:
+            return
+
+        agent = SkillEvaluatorAgent()
+        company_id = str(state.get("company_id") or "")
+        result = agent.verify_claims_with_tools(candidate_message, company_id)
+        state["tool_verification"] = result
+    except Exception as exc:
+        print(f"[interview_graph] tool verification failed: {exc}")
 
 
 def _evaluate_answer_into_state(state: InterviewState, eval_type: str) -> None:

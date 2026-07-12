@@ -1,4 +1,4 @@
-﻿# SmartHR Python 服务配置
+# SmartHR Python 服务配置
 
 import os
 from pydantic_settings import BaseSettings
@@ -100,5 +100,6 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+        extra = "ignore"
 
 settings = Settings()

@@ -1,4 +1,4 @@
-﻿"""Knowledge base API: document CRUD + search.
+"""Knowledge base API: document CRUD + search.
 
 Knowledge base API + AI logic.
 - MySQL: document metadata (KnowledgeDocument) - replaces Redis doc storage
@@ -74,7 +74,7 @@ def _doc_dict(doc: KnowledgeDocument, content: Optional[str] = None) -> dict:
         "indexedStatus": doc.indexed_status,
         "chunks": doc.chunks,
         "chunkIds": json.loads(doc.chunk_ids) if doc.chunk_ids else [],
-        "metadata": json.loads(doc.metadata) if doc.metadata else None,
+        "metadata": json.loads(doc.doc_metadata) if doc.doc_metadata else None,
         "content": content,
         "createdAt": doc.created_at.isoformat() if doc.created_at else None,
     }
@@ -156,7 +156,7 @@ async def upload_document(
 async def list_documents(
     companyId: Optional[int] = None,
     docType: Optional[str] = None,
-    page: int = 1,
+    page: int = 0,
     size: int = 20,
     user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -173,7 +173,7 @@ async def list_documents(
         count_query = count_query.where(KnowledgeDocument.doc_type == docType)
 
     total = (await db.execute(count_query)).scalar() or 0
-    query = query.order_by(KnowledgeDocument.id.desc()).offset((page - 1) * size).limit(size)
+    query = query.order_by(KnowledgeDocument.id.desc()).offset(page * size).limit(size)
     result = await db.execute(query)
     docs = result.scalars().all()
 

@@ -54,6 +54,7 @@ class EmbeddingService:
             api_key=api_key,
             base_url=getattr(settings, "embedding_base_url", "") or settings.deepseek_base_url,
             model=getattr(settings, "embedding_model", "text-embedding-3-small"),
+            check_embedding_ctx_length=False,
         )
         self._client_provider = provider
         self._load_error = None

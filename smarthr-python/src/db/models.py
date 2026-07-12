@@ -1,4 +1,4 @@
-﻿"""SQLAlchemy ORM models matching schema.sql.
+"""SQLAlchemy ORM models matching schema.sql.
 
 JSON columns (skills, parsed_data, etc.) are stored as Text to match the
 JSON columns stored as raw JSON strings (Text).
@@ -121,7 +121,7 @@ class KnowledgeDocument(Base):
     chunks: Mapped[Optional[int]] = mapped_column(Integer, default=0)
     chunk_ids: Mapped[Optional[str]] = mapped_column(Text)
     company_id: Mapped[Optional[int]] = mapped_column(BigInteger, index=True)
-    metadata: Mapped[Optional[str]] = mapped_column(Text)
+    doc_metadata: Mapped[Optional[str]] = mapped_column("metadata", Text)
     created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 

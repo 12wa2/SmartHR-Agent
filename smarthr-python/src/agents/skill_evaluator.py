@@ -144,3 +144,51 @@ class SkillEvaluatorAgent:
 
         # 降级方案：按行分割
         return [line.strip() for line in result.split("\n") if line.strip()]
+
+    def verify_claims_with_tools(self, response: str, company_id: str = "") -> Dict[str, Any]:
+        """Use tool-calling to autonomously verify candidate technical claims.
+        Incremental enhancement - does not affect existing scoring."""
+        import asyncio
+        from src.tools.registry import tool_registry
+        from src.skills.recruitment import ensure_recruitment_skills_registered
+
+        ensure_recruitment_skills_registered()
+        all_tools = tool_registry.list_tools()
+        knowledge_tools = [t for t in all_tools if t["name"] == "recruitment.knowledge_qa"]
+
+        if not knowledge_tools:
+            return {"verified": False, "tool_calls": [], "summary": ""}
+
+        tools_schema = [{
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t["description"],
+                "parameters": t["inputSchema"],
+            }
+        } for t in knowledge_tools]
+
+        def _tool_executor(name: str, args: dict) -> dict:
+            try:
+                return asyncio.run(tool_registry.call(name, args))
+            except Exception as exc:
+                return {"status": "error", "message": str(exc)}
+
+        prompt = (
+            "You are a technical fact-checking assistant. Evaluate the candidate answer "
+            "and call the knowledge search tool if you need to verify technical claims.\n\n"
+            f"Candidate answer: {response[:800]}\n"
+            f"Company ID: {company_id}\n\n"
+            "Decide whether to search the knowledge base, call the tool if needed "
+            "(include companyId), then give a verification conclusion.\n"
+            'Return JSON: {"verified": true/false, "claims_checked": ["claim1"], '
+            '"summary": "verification summary"}'
+        )
+
+        result = self.llm.generate_with_tools(
+            prompt=prompt,
+            system_prompt="You are a rigorous technical fact-checking expert.",
+            tools=tools_schema,
+            tool_executor=_tool_executor,
+        )
+        return result

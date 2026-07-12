@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     salary_range VARCHAR(100),
     company_id BIGINT,
     status VARCHAR(50) DEFAULT 'OPEN',  -- OPEN, CLOSED, DRAFT
+    department VARCHAR(100),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_company_id (company_id),
@@ -60,6 +61,7 @@ CREATE TABLE IF NOT EXISTS resumes (
     match_score DECIMAL(5,2),
     job_id BIGINT,
     user_id BIGINT,  -- HR who uploaded
+    company_id BIGINT,
     status VARCHAR(50) DEFAULT 'UPLOADED',  -- UPLOADED, PARSED, MATCHED, REVIEWED
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
