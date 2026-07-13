@@ -103,9 +103,25 @@ class Settings(BaseSettings):
     # JWT config (HS256 + userId/role/companyId claims)
     jwt_secret: str = os.getenv('JWT_SECRET', '')
     jwt_expiration_seconds: int = int(os.getenv('JWT_EXPIRATION', '86400'))
+
+    # LangSmith 可观测性配置(可选;在 https://smith.langchain.com 注册获取 API Key)
+    langsmith_api_key: str = os.getenv("LANGSMITH_API_KEY", "")
+    langsmith_project: str = os.getenv("LANGSMITH_PROJECT", "smarthr")
+    langsmith_tracing: bool = env_bool("LANGSMITH_TRACING", False)
+    langsmith_endpoint: str = os.getenv("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com")
+
     class Config:
         env_file = ".env"
         case_sensitive = False
         extra = "ignore"
 
 settings = Settings()
+
+# 将 LangSmith 配置注入 OS 环境变量，供 LangChain / LangGraph 自动采集 trace
+if settings.langsmith_tracing and settings.langsmith_api_key:
+    os.environ["LANGCHAIN_TRACING_V2"] = "true"
+    os.environ["LANGCHAIN_API_KEY"] = settings.langsmith_api_key
+    os.environ["LANGCHAIN_PROJECT"] = settings.langsmith_project
+    os.environ["LANGCHAIN_ENDPOINT"] = settings.langsmith_endpoint
+    print(f"[config] LangSmith tracing enabled, project={settings.langsmith_project}")
+

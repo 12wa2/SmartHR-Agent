@@ -70,13 +70,16 @@ class MainInterviewerAgent:
         resume_id = state.get("resume_id", "")
         company_id = state.get("company_id", "")
 
+        extracted_info = state.get("extracted_info", {}) or {}
+        history_text = extracted_info.get("candidate_profile_summary", "")
+
         prompt = f"""你是一位专业的面试官，正在进行面试。
 生成一个热情、友好的开场问题，让候选人有机会介绍自己。
 问题应该是开放式的，邀请候选人分享他们的背景和动机。
 
 公司 ID: {company_id}
 岗位 ID: {job_id}
-简历 ID: {resume_id}
+简历 ID: {resume_id}{history_text}
 
 只返回问题文本，不要添加其他评论。"""
 
@@ -112,7 +115,10 @@ class MainInterviewerAgent:
             for msg in messages[-5:]
         ])
 
-        # 根据进度确定问题类型
+        # 读取候选人历史画像
+        extracted_info_nh = state.get("extracted_info", {}) or {}
+        history_text = extracted_info_nh.get("candidate_profile_summary", "")
+
         if questions_asked < 3:
             question_type = "TECHNICAL"
             topic = "技术技能和经验"
@@ -133,7 +139,7 @@ class MainInterviewerAgent:
 第 {questions_asked + 1} 个问题
 
 生成一个关于 {topic} 的 {question_type.lower()} 问题。
-问题应该根据候选人已经分享的内容进行深入探讨。
+问题应该根据候选人已经分享的内容进行深入探讨。{history_text}
 
 将问题以 JSON 格式返回，包含：question, question_type, expected_skills。"""
 

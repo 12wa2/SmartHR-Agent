@@ -31,11 +31,13 @@
             </template>
           </el-table-column>
           <el-table-column prop="createdAt" label="上传时间" min-width="150" :formatter="formatDate" />
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="300" fixed="right">
             <template #default="{ row }">
               <div class="action-buttons">
                 <el-button size="small" @click="viewMatch(row)">匹配</el-button>
                 <el-button size="small" type="primary" @click="startInterview(row)">面试</el-button>
+                <el-button size="small" type="success" plain @click="generateInvitation(row)">面试链接</el-button>
+                <el-button size="small" type="warning" plain @click="viewProfile(row)">画像</el-button>
                 <el-button size="small" type="danger" plain @click="removeResume(row)">删除</el-button>
               </div>
             </template>
@@ -128,6 +130,97 @@
           <p v-else>暂无证据来源</p>
         </div>
       </el-dialog>
+    <el-dialog v-model="showInvitationDialog" title="面试邀请链接" width="550px">
+      <p style="margin-bottom: 12px;">已为 <strong>{{ invitationCandidate }}</strong> 生成面试链接，请将以下链接发送给候选人：</p>
+      <el-input v-model="invitationUrl" readonly>
+        <template #append>
+          <el-button @click="copyInvitationUrl">复制链接</el-button>
+        </template>
+      </el-input>
+      <p style="margin-top: 12px; color: #909399; font-size: 13px;">
+        候选人打开链接即可独立完成 AI 面试，面试结束后您可在面试报告中查看结果。
+      </p>
+    </el-dialog>
+
+    <el-dialog v-model="showProfileDialog" :title="profileCandidateName + ' - 历史画像'" width="820px">
+      <div v-loading="profileLoading">
+        <template v-if="profileData && profileData.totalInterviews > 0">
+          <el-row :gutter="16" style="margin-bottom: 20px;">
+            <el-col :span="6">
+              <el-card shadow="hover" class="stat-card">
+                <div class="stat-value">{{ profileData.totalInterviews }}</div>
+                <div class="stat-label">面试次数</div>
+              </el-card>
+            </el-col>
+            <el-col :span="6">
+              <el-card shadow="hover" class="stat-card">
+                <div class="stat-value">{{ profileData.avgOverallScore }}</div>
+                <div class="stat-label">平均综合评分</div>
+              </el-card>
+            </el-col>
+            <el-col :span="6">
+              <el-card shadow="hover" class="stat-card">
+                <div class="stat-value">{{ profileData.avgSkillScore }}</div>
+                <div class="stat-label">平均技能评分</div>
+              </el-card>
+            </el-col>
+            <el-col :span="6">
+              <el-card shadow="hover" class="stat-card">
+                <div class="stat-value">
+                  <el-tag :type="trendTagType(profileData.scoreTrend)" size="default">
+                    {{ trendText(profileData.scoreTrend) }}
+                  </el-tag>
+                </div>
+                <div class="stat-label">评分趋势</div>
+                <div class="stat-sub">{{ profileData.firstScore }} → {{ profileData.latestScore }}</div>
+              </el-card>
+            </el-col>
+          </el-row>
+
+          <div v-if="profileData.recurringStrengths && profileData.recurringStrengths.length" style="margin-bottom: 16px;">
+            <h4>反复体现的优势</h4>
+            <div class="tag-list">
+              <el-tag v-for="s in profileData.recurringStrengths" :key="s" type="success" effect="plain">{{ s }}</el-tag>
+            </div>
+          </div>
+
+          <div v-if="profileData.recurringConcerns && profileData.recurringConcerns.length" style="margin-bottom: 16px;">
+            <h4>反复暴露的不足</h4>
+            <div class="tag-list">
+              <el-tag v-for="c in profileData.recurringConcerns" :key="c" type="danger" effect="plain">{{ c }}</el-tag>
+            </div>
+          </div>
+
+          <div v-if="profileData.skillWeaknesses && profileData.skillWeaknesses.length" style="margin-bottom: 16px;">
+            <h4>薄弱技能维度（历次均分 &lt; 70）</h4>
+            <div v-for="w in profileData.skillWeaknesses" :key="w.skill" class="weakness-item">
+              <span class="weakness-label">{{ w.skill }}</span>
+              <el-progress :percentage="w.avgScore" color="#f56c6c" :stroke-width="14" style="flex: 1; margin-left: 12px;" />
+            </div>
+          </div>
+
+          <h4>历史面试记录</h4>
+          <el-table :data="profileData.interviews" style="width: 100%" size="small">
+            <el-table-column type="index" label="#" width="50" />
+            <el-table-column prop="job_title" label="岗位" min-width="120" />
+            <el-table-column prop="overall_score" label="综合" width="70">
+              <template #default="{ row }">
+                <el-tag :type="scoreTagType(row.overall_score)" size="small">{{ row.overall_score }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="skill_score" label="技能" width="65" />
+            <el-table-column prop="behavior_score" label="行为" width="65" />
+            <el-table-column prop="recommendation" label="建议" width="100">
+              <template #default="{ row }">
+                <el-tag :type="recommendationType(row.recommendation)" size="small">{{ recommendationText(row.recommendation) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="summary" label="摘要" min-width="200" show-overflow-tooltip />
+          </el-table>
+        </template>
+        <el-empty v-else-if="!profileLoading" description="该候选人暂无历史面试记录" />
+      </div>
+    </el-dialog>
     </div>
   </AppLayout>
 </template>
@@ -138,6 +231,7 @@ import { useRouter } from 'vue-router'
 import AppLayout from '@/components/common/AppLayout.vue'
 import { getResumes, uploadResume as apiUploadResume, matchResume, deleteResume as apiDeleteResume } from '@/api/resume'
 import { getJobs } from '@/api/job'
+import { createInvitation, getCandidateProfile } from '@/api/interview'
 import { useAuthStore } from '@/stores/auth'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload, UploadFilled } from '@element-plus/icons-vue'
@@ -250,6 +344,88 @@ const formatPoint = (point) => {
     return point.description || point.point || point.text || JSON.stringify(point)
   }
   return ''
+}
+
+const showInvitationDialog = ref(false)
+const invitationUrl = ref('')
+const invitationCandidate = ref('')
+
+const showProfileDialog = ref(false)
+const profileData = ref(null)
+const profileLoading = ref(false)
+const profileCandidateName = ref('')
+
+const generateInvitation = async (row) => {
+  if (!row.jobId) {
+    ElMessage.warning('该简历未关联岗位，请先选择岗位')
+    return
+  }
+  try {
+    ElMessage.info('正在生成面试链接...')
+    const res = await createInvitation({ jobId: row.jobId, resumeId: row.id })
+    const data = res.data?.data || res.data
+    const baseUrl = window.location.origin
+    invitationUrl.value = `${baseUrl}/candidate/${data.token}`
+    invitationCandidate.value = data.candidateName || row.candidateName || '候选人'
+    showInvitationDialog.value = true
+  } catch (error) {
+    const msg = error.response?.data?.message || '生成面试链接失败'
+    ElMessage.error(msg)
+  }
+}
+
+const copyInvitationUrl = () => {
+  navigator.clipboard.writeText(invitationUrl.value).then(() => {
+    ElMessage.success('链接已复制到剪贴板')
+  }).catch(() => {
+    ElMessage.warning('复制失败，请手动复制')
+  })
+}
+
+const viewProfile = async (row) => {
+  showProfileDialog.value = true
+  profileLoading.value = true
+  profileData.value = null
+  profileCandidateName.value = row.candidateName || '候选人'
+  try {
+    const res = await getCandidateProfile(row.id)
+    profileData.value = res.data?.data || res.data
+  } catch (error) {
+    ElMessage.error('获取画像失败')
+  } finally {
+    profileLoading.value = false
+  }
+}
+
+const trendText = (trend) => {
+  if (trend === 'improving') return '上升'
+  if (trend === 'declining') return '下降'
+  return '稳定'
+}
+
+const trendTagType = (trend) => {
+  if (trend === 'improving') return 'success'
+  if (trend === 'declining') return 'danger'
+  return 'info'
+}
+
+const scoreTagType = (score) => {
+  if (score >= 80) return 'success'
+  if (score >= 60) return 'warning'
+  return 'danger'
+}
+
+const recommendationType = (rec) => {
+  if (rec === 'STRONG_HIRE') return 'success'
+  if (rec === 'HIRE') return ''
+  if (rec === 'WEAK_NO_HIRE') return 'warning'
+  if (rec === 'NO_HIRE') return 'danger'
+  return 'info'
+}
+
+const recommendationText = (rec) => {
+  const map = { STRONG_HIRE: '强烈推荐', HIRE: '推荐', WEAK_NO_HIRE: '不太推荐', NO_HIRE: '不推荐' }
+  return map[rec] || rec || '-'
 }
 
 const startInterview = (row) => {
@@ -373,5 +549,35 @@ onMounted(() => {
   font-size: 13px;
   line-height: 1.6;
   word-break: break-word;
+}
+
+.stat-card {
+  text-align: center;
+  padding: 8px 0;
+}
+.stat-value {
+  font-size: 26px;
+  font-weight: bold;
+  color: #303133;
+}
+.stat-label {
+  font-size: 13px;
+  color: #909399;
+  margin-top: 4px;
+}
+.stat-sub {
+  font-size: 12px;
+  color: #c0c4cc;
+  margin-top: 2px;
+}
+.weakness-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.weakness-label {
+  min-width: 100px;
+  font-size: 13px;
+  color: #606266;
 }
 </style>

@@ -126,6 +126,24 @@ class KnowledgeDocument(Base):
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
+class InterviewInvitation(Base):
+    __tablename__ = "interview_invitations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    token: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    job_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    resume_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    hr_user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    company_id: Mapped[Optional[int]] = mapped_column(BigInteger)
+    candidate_name: Mapped[Optional[str]] = mapped_column(String(200))
+    job_title: Mapped[Optional[str]] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(50), default="PENDING", index=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class RagEvaluationRun(Base):
     __tablename__ = "rag_evaluation_runs"
 
@@ -141,4 +159,26 @@ class RagEvaluationRun(Base):
     notes: Mapped[Optional[str]] = mapped_column(Text)
     started_at: Mapped[Optional[str]] = mapped_column(String(64))
     completed_at: Mapped[Optional[str]] = mapped_column(String(64))
+    created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now())
+
+
+class CandidateProfile(Base):
+    """候选人长期画像 - 每次面试结束保存一条记录，用于跨会话长期记忆。"""
+
+    __tablename__ = "candidate_profiles"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    resume_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    session_id: Mapped[Optional[str]] = mapped_column(String(100), index=True)
+    job_id: Mapped[Optional[int]] = mapped_column(BigInteger, index=True)
+    job_title: Mapped[Optional[str]] = mapped_column(String(255))
+    overall_score: Mapped[Optional[Decimal]] = mapped_column()
+    skill_score: Mapped[Optional[Decimal]] = mapped_column()
+    behavior_score: Mapped[Optional[Decimal]] = mapped_column()
+    skill_scores: Mapped[Optional[str]] = mapped_column(Text)
+    behavior_scores: Mapped[Optional[str]] = mapped_column(Text)
+    recommendation: Mapped[Optional[str]] = mapped_column(String(50))
+    summary: Mapped[Optional[str]] = mapped_column(Text)
+    strengths: Mapped[Optional[str]] = mapped_column(Text)
+    concerns: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now())

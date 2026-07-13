@@ -21,6 +21,8 @@ from src.db.database import get_db
 from src.db.models import InterviewReport, InterviewSession, Job, Resume
 from src.response import UnifiedError, success
 from src.services.interview_state_manager import interview_state_manager
+from src.services.context_manager import context_manager
+from src.services.candidate_profile_service import candidate_profile_service
 from src.services.rag.evidence_service import rag_evidence_service
 
 router = APIRouter(prefix="/api/interview", tags=["Interview"])
@@ -130,7 +132,17 @@ async def _prepare_session_evidence(
 async def _run_interview_graph(state: Dict[str, Any]) -> Dict[str, Any]:
     graph = get_interview_graph()
     session_id = str(state.get("session_id") or "default")
-    config = {"configurable": {"thread_id": session_id}, "recursion_limit": 8}
+    config = {
+        "configurable": {"thread_id": session_id},
+        "recursion_limit": 8,
+        "metadata": {
+            "session_id": session_id,
+            "job_id": str(state.get("job_id", "")),
+            "resume_id": str(state.get("resume_id", "")),
+            "graph_action": str(state.get("graph_action", "")),
+        },
+        "tags": [f"action:{state.get('graph_action', 'message')}"],
+    }
     return await asyncio.wait_for(
         asyncio.to_thread(lambda: graph.invoke(state, config=config)),
         timeout=180.0,
@@ -223,6 +235,19 @@ async def create_session(
     resume_text = request.resumeText or (resume.raw_text or "")
 
     session_id = str(uuid.uuid4())
+
+    candidate_history = []
+    candidate_profile_summary = ""
+    try:
+        _agg = await candidate_profile_service.get_aggregate_profile(str(resume_id_int))
+        if _agg:
+            candidate_history = _agg.get("interviews", [])
+            candidate_profile_summary = await candidate_profile_service.build_prompt_context(
+                str(resume_id_int), _agg
+            )
+    except Exception:
+        pass
+
     evidence_bundle = await _prepare_session_evidence(
         request.jobId, request.resumeId, effective_company_id, job_description, resume_text
     )
@@ -245,6 +270,8 @@ async def create_session(
             "match_trace_id": evidence_bundle.get("traceId"),
             "retrieval_scores": evidence_bundle.get("retrievalScores", {}),
             "rank_scores": evidence_bundle.get("rankScores", []),
+            "candidate_history": candidate_history,
+            "candidate_profile_summary": candidate_profile_summary,
         },
         "current_question": None,
         "questions_asked": 0,
@@ -536,6 +563,25 @@ async def end_session(
     except Exception as e:
         print(f"[interview] save report to MySQL failed: {e}")
 
+    try:
+        _resume_id = state.get("resume_id", "")
+        _job_title = ""
+        try:
+            _job = await db.get(Job, int(state.get("job_id", 0)))
+            if _job:
+                _job_title = _job.title or ""
+        except Exception:
+            pass
+        await candidate_profile_service.save_interview_result(
+            resume_id=str(_resume_id),
+            session_id=session_id,
+            job_id=state.get("job_id", ""),
+            job_title=_job_title,
+            report_data=report_data,
+        )
+    except Exception as e:
+        print(f"[interview] save candidate profile failed: {e}")
+
     return success({
         "sessionId": session_id,
         "status": "COMPLETED",
@@ -685,3 +731,28 @@ async def count_reports(
 ):
     count = (await db.execute(select(func.count(InterviewReport.id)))).scalar() or 0
     return success(count)
+
+
+@router.get("/candidates/{resume_id}/profile")
+async def get_candidate_profile(
+    resume_id: int,
+    user: CurrentUser = Depends(require_role("HR", "ADMIN", "INTERVIEWER")),
+):
+    """获取候选人长期画像：历史面试记录 + 聚合分析（趋势/均值/薄弱点）。"""
+    aggregate = await candidate_profile_service.get_aggregate_profile(str(resume_id))
+    if not aggregate:
+        return success({"totalInterviews": 0, "message": "该候选人暂无历史面试记录"})
+    return success({
+        "totalInterviews": aggregate.get("total_interviews", 0),
+        "avgOverallScore": aggregate.get("avg_overall_score", 0),
+        "avgSkillScore": aggregate.get("avg_skill_score", 0),
+        "avgBehaviorScore": aggregate.get("avg_behavior_score", 0),
+        "scoreTrend": aggregate.get("score_trend", "stable"),
+        "firstScore": aggregate.get("first_score", 0),
+        "latestScore": aggregate.get("latest_score", 0),
+        "recurringStrengths": aggregate.get("recurring_strengths", []),
+        "recurringConcerns": aggregate.get("recurring_concerns", []),
+        "skillWeaknesses": aggregate.get("skill_weaknesses", []),
+        "lastRecommendation": aggregate.get("last_recommendation", ""),
+        "interviews": aggregate.get("interviews", []),
+    })

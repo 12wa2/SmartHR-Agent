@@ -62,6 +62,8 @@ app.include_router(jobs.router)
 app.include_router(resumes.router)
 app.include_router(health.router, tags=["Health"])
 app.include_router(interview.router, tags=["Interview"])
+from src.api import candidate
+app.include_router(candidate.router, tags=["Candidate Interview"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["Knowledge"])
 app.include_router(rag.router)
 app.include_router(system_config.router)
@@ -84,6 +86,39 @@ async def rebuild_bm25_index():
         print(f"[startup] BM25 index rebuilt: {total} chunks across {len(collections)} collections")
     except Exception as exc:
         print(f"[startup] BM25 rebuild skipped: {exc}")
+
+@app.on_event("startup")
+async def ensure_candidate_profiles_table():
+    """Create candidate_profiles table if not exists (long-term memory)."""
+    try:
+        from src.db.database import engine
+        from sqlalchemy import text
+        async with engine.begin() as conn:
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS candidate_profiles (
+                    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                    resume_id BIGINT NOT NULL,
+                    session_id VARCHAR(100),
+                    job_id BIGINT,
+                    job_title VARCHAR(255),
+                    overall_score DECIMAL(5,2),
+                    skill_score DECIMAL(5,2),
+                    behavior_score DECIMAL(5,2),
+                    skill_scores JSON,
+                    behavior_scores JSON,
+                    recommendation VARCHAR(50),
+                    summary TEXT,
+                    strengths JSON,
+                    concerns JSON,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_resume_id (resume_id),
+                    INDEX idx_job_id (job_id),
+                    INDEX idx_session_id (session_id)
+                )
+            """))
+        print("[startup] candidate_profiles table ready")
+    except Exception as exc:
+        print(f"[startup] candidate_profiles table check skipped: {exc}")
 
 
 @app.get("/")

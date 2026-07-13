@@ -166,3 +166,25 @@ INSERT INTO jobs (title, description, requirements, skills, experience_years, ed
 ('Machine Learning Engineer', 'Join our ML team to build cutting-edge AI models.', 'Experience with ML frameworks and deployment', '["Python", "TensorFlow", "PyTorch", "MLOps"]', 3, 'Master', 1);
 
 SELECT 'Database initialization completed successfully!' AS status;
+
+-- Candidate profiles table (long-term memory across interviews)
+CREATE TABLE IF NOT EXISTS candidate_profiles (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    resume_id BIGINT NOT NULL,
+    session_id VARCHAR(100),
+    job_id BIGINT,
+    job_title VARCHAR(255),
+    overall_score DECIMAL(5,2),
+    skill_score DECIMAL(5,2),
+    behavior_score DECIMAL(5,2),
+    skill_scores JSON,
+    behavior_scores JSON,
+    recommendation VARCHAR(50),
+    summary TEXT,
+    strengths JSON,
+    concerns JSON,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_resume_id (resume_id),
+    INDEX idx_job_id (job_id),
+    INDEX idx_session_id (session_id)
+);

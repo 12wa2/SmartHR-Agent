@@ -2,6 +2,12 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
   {
+    path: '/candidate/:token',
+    name: 'CandidateInterview',
+    component: () => import('@/views/interview/CandidateInterview.vue'),
+    meta: { public: true }
+  },
+  {
     path: '/login',
     name: 'Login',
     component: () => import('@/views/auth/LoginRegister.vue'),
@@ -60,7 +66,9 @@ const router = createRouter({
 router.beforeEach((to, from, next) => {
   const user = localStorage.getItem('user')
 
-  if (to.meta.requiresAuth && !user) {
+  if (to.meta.public) {
+    next()
+  } else if (to.meta.requiresAuth && !user) {
     next('/login')
   } else if (to.meta.guest && user) {
     next('/')
