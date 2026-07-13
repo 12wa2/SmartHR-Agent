@@ -403,7 +403,7 @@ class RAGMatcher:
 
         user_prompt = f"岗位：\n{job_text}\n\n候选人：\n{resume_brief}\n\n请按要求返回 JSON。"
 
-        result = self.llm.generate(prompt=user_prompt, system_prompt=system_prompt)
+        result = await self.llm.agenerate(prompt=user_prompt, system_prompt=system_prompt)
 
         try:
             import json

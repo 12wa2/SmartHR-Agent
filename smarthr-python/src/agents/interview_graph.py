@@ -85,51 +85,51 @@ def _route_next_node(state: InterviewState) -> str:
     return "behavior_analyzer"
 
 
-def _main_interviewer_node(state: InterviewState) -> InterviewState:
+async def _main_interviewer_node(state: InterviewState) -> InterviewState:
     """生成首问或下一轮追问。"""
     action = (state.get("graph_action") or "message").lower()
     state["current_agent"] = "MAIN"
     state["status"] = "IN_PROGRESS"
 
     if action == "create":
-        return _generate_opening_question(state)
+        return await _generate_opening_question(state)
 
     if int(state.get("questions_asked", 0) or 0) >= 10:
         state["is_complete"] = True
         state["status"] = "COMPLETED"
         return state
 
-    return _generate_next_question(state)
+    return await _generate_next_question(state)
 
 
-def _skill_evaluator_node(state: InterviewState) -> InterviewState:
+async def _skill_evaluator_node(state: InterviewState) -> InterviewState:
     """更新技术维度评分。"""
-    _evaluate_answer_into_state(state, "TECHNICAL")
+    await _evaluate_answer_into_state(state, "TECHNICAL")
     state["current_agent"] = "SKILL"
-    _verify_with_tools(state)
+    await _verify_with_tools(state)
     return state
 
 
-def _behavior_analyzer_node(state: InterviewState) -> InterviewState:
+async def _behavior_analyzer_node(state: InterviewState) -> InterviewState:
     """更新行为或经验维度评分。"""
     eval_type = state.get("turn_eval_type") or "BEHAVIORAL"
-    _evaluate_answer_into_state(state, eval_type if eval_type != "TECHNICAL" else "BEHAVIORAL")
+    await _evaluate_answer_into_state(state, eval_type if eval_type != "TECHNICAL" else "BEHAVIORAL")
     state["current_agent"] = "BEHAVIOR"
     return state
 
 
-def _report_generator_node(state: InterviewState) -> InterviewState:
+async def _report_generator_node(state: InterviewState) -> InterviewState:
     """生成最终面试报告。"""
     from src.agents.report_generator import ReportGeneratorAgent
 
     agent = ReportGeneratorAgent()
-    result = agent.process(state)
+    result = await agent.process(state)
     result["status"] = "COMPLETED"
     result["graph_action"] = "end"
     return result
 
 
-def _generate_opening_question(state: InterviewState) -> InterviewState:
+async def _generate_opening_question(state: InterviewState) -> InterviewState:
     extracted_info = state.get("extracted_info", {}) or {}
     evidence = _evidence_to_dicts(extracted_info.get("match_evidence", []))
     evidence_context = _format_evidence_context(evidence)
@@ -142,7 +142,7 @@ def _generate_opening_question(state: InterviewState) -> InterviewState:
         "只返回问题文本，不要任何其他内容。"
     )
     try:
-        opening = llm_service.generate(prompt, "你是一位专业的面试官。")
+        opening = await llm_service.agenerate(prompt, "你是一位专业的面试官。")
     except Exception as exc:
         print(f"[interview_graph] opening generation failed: {exc}")
         opening = ""
@@ -159,7 +159,7 @@ def _generate_opening_question(state: InterviewState) -> InterviewState:
     return state
 
 
-def _generate_next_question(state: InterviewState) -> InterviewState:
+async def _generate_next_question(state: InterviewState) -> InterviewState:
     questions_asked = int(state.get("questions_asked", 0) or 0)
     extracted_info = state.get("extracted_info", {}) or {}
     job_description = extracted_info.get("job_description") or "通用岗位"
@@ -189,7 +189,7 @@ def _generate_next_question(state: InterviewState) -> InterviewState:
     )
 
     try:
-        question_text = llm_service.generate(prompt, "你是一位资深面试官。")
+        question_text = await llm_service.agenerate(prompt, "你是一位资深面试官。")
     except Exception as exc:
         print(f"[interview_graph] next question generation failed: {exc}")
         question_text = ""
@@ -222,7 +222,7 @@ def _generate_next_question(state: InterviewState) -> InterviewState:
     return state
 
 
-def _verify_with_tools(state: InterviewState) -> None:
+async def _verify_with_tools(state: InterviewState) -> None:
     """Tool-based autonomous claim verification (incremental, failures are silent)."""
     try:
         from src.agents.skill_evaluator import SkillEvaluatorAgent
@@ -233,13 +233,13 @@ def _verify_with_tools(state: InterviewState) -> None:
 
         agent = SkillEvaluatorAgent()
         company_id = str(state.get("company_id") or "")
-        result = agent.verify_claims_with_tools(candidate_message, company_id)
+        result = await agent.verify_claims_with_tools(candidate_message, company_id)
         state["tool_verification"] = result
     except Exception as exc:
         print(f"[interview_graph] tool verification failed: {exc}")
 
 
-def _evaluate_answer_into_state(state: InterviewState, eval_type: str) -> None:
+async def _evaluate_answer_into_state(state: InterviewState, eval_type: str) -> None:
     answer = state.get("candidate_message") or ""
     if not answer:
         return
@@ -274,7 +274,7 @@ def _evaluate_answer_into_state(state: InterviewState, eval_type: str) -> None:
     )
 
     try:
-        result = llm_service.generate(prompt, "你是一位专业的面试评估专家。")
+        result = await llm_service.agenerate(prompt, "你是一位专业的面试评估专家。")
         parsed = _parse_eval_result(result)
         score = int(parsed.get("score")) if parsed and "score" in parsed else None
     except Exception as exc:

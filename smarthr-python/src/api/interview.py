@@ -144,7 +144,7 @@ async def _run_interview_graph(state: Dict[str, Any]) -> Dict[str, Any]:
         "tags": [f"action:{state.get('graph_action', 'message')}"],
     }
     return await asyncio.wait_for(
-        asyncio.to_thread(lambda: graph.invoke(state, config=config)),
+        graph.ainvoke(state, config=config),
         timeout=180.0,
     )
 

@@ -310,3 +310,39 @@ Agent 每次面试会经过 route -> main_interviewer / skill_evaluator / behavi
 2. 在候选人列表中点击"画像"按钮。
 3. 弹窗展示该候选人的历史面试画像：概览数据、优势/顾虑标签、薄弱技能进度条、历史面试明细表。
 4. 如果候选人没有历史面试记录，显示"该候选人暂无历史面试记录"空状态。
+
+
+## 阶段 14：LLM 调用全链路异步化
+
+### 背景
+
+之前 `llm_service.py` 的 `generate()` / `chat()` 是同步方法，通过 `asyncio.to_thread(lambda: graph.invoke(...))` 在线程池中运行整个面试图。问题：每个并发面试占用一个线程，线程在等待 LLM HTTP 响应期间被阻塞，线程池（默认容量有限）耗尽后新请求排队。此外，`rag_matcher._generate_match_details()` 和 `resume_parser.parse_text()` 虽然是 async 方法，但内部调用同步 `generate()`，直接阻塞事件循环。
+
+### 改动清单
+
+- [x] `src/services/llm_service.py` 新增三个异步方法：
+  - `async achat()` - 使用 `await client.ainvoke()` 替代 `client.invoke()`，Anthropic 走 `asyncio.to_thread` 兜底。
+  - `async agenerate()` - 异步版 `generate()`，调用 `achat()`。
+  - `async agenerate_with_tools()` - 异步版 tool-calling，使用 `await bound_client.ainvoke()`。
+  - 保留原有同步方法，向后兼容。
+- [x] 4 个 Agent 类全部转为 async：
+  - `main_interviewer.py` - `process()` / `_generate_opening_question()` / `_evaluate_response()` / `_generate_next_question()` 改为 `async def`，LLM 调用改用 `await self.llm.agenerate()`。
+  - `skill_evaluator.py` - `process()` / `extract_claims()` / `verify_claim()` / `score_skill()` / `verify_claims_with_tools()` 改为 async，知识库加载从 `asyncio.run()` 改为 `await`。
+  - `behavior_analyzer.py` - `process()` / `analyze_logical_thinking()` / `analyze_soft_skills()` / `analyze_culture_fit()` 改为 async，知识库加载同上。
+  - `report_generator.py` - `process()` / `cross_validate()` / `generate_report()` 改为 async。
+- [x] `src/agents/interview_graph.py` - 8 个节点函数转为 `async def`（`_main_interviewer_node` / `_skill_evaluator_node` / `_behavior_analyzer_node` / `_report_generator_node` / `_generate_opening_question` / `_generate_next_question` / `_evaluate_answer_into_state` / `_verify_with_tools`），LLM 调用改用 `await llm_service.agenerate()`，agent 调用加 `await`。`_route_node` / `_route_next_node` 保持同步（无 LLM 调用，LangGraph 自动处理混合节点）。
+- [x] `src/api/interview.py` - `_run_interview_graph()` 从 `asyncio.to_thread(lambda: graph.invoke(...))` 改为 `graph.ainvoke(...)`，不再占用线程池。
+- [x] 非 Agent 服务异步化（修复 async 方法中调用同步 LLM 的阻塞 bug）：
+  - `src/services/rag/query_rewriter.py` - `rewrite()` 改为 `async def`，使用 `await llm_service.agenerate()`。
+  - `src/services/rag/pipeline.py` - `search()` 中 `query_rewriter.rewrite()` 加 `await`。
+  - `src/api/jobs.py` - `extract_tags()` 中 `llm_service.generate()` 改为 `await llm_service.agenerate()`。
+  - `src/services/rag_matcher.py` - `_generate_match_details()` 中 `self.llm.generate()` 改为 `await self.llm.agenerate()`。
+  - `src/services/resume_parser.py` - `parse_text()` 中 `self.llm.generate()` 改为 `await self.llm.agenerate()`。
+- [x] 12 个修改文件全部编译通过，13 个 pytest 测试全部通过，无回归。
+
+### 架构说明
+
+- **改造前**：`asyncio.to_thread(graph.invoke)` -> 线程池执行整个图 -> 图内每个节点同步调用 `client.invoke()` -> 线程在 HTTP 等待期间被阻塞。N 个并发面试 = N 个线程被阻塞。
+- **改造后**：`graph.ainvoke()` -> 事件循环执行图 -> 每个 async 节点 `await client.ainvoke()` -> HTTP 等待期间释放事件循环处理其他请求。N 个并发面试 = 0 个线程被阻塞，事件循环高效复用。
+- **向后兼容**：同步 `generate()` / `chat()` / `generate_with_tools()` 保留，未使用的 `jd_extractor.py` 保持同步（无调用者）。
+- **LangGraph 混合节点**：`_route_node` / `_route_next_node` 保持同步（无 I/O），LangGraph 的 `ainvoke()` 自动将同步节点放入线程池执行，async 节点直接 await。

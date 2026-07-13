@@ -13,7 +13,7 @@ class BehaviorAnalyzerAgent:
     def __init__(self):
         self.llm = llm_service
 
-    def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
         """基于对话处理行为分析"""
         messages = state.get("messages", [])
         behavior_scores = state.get("behavior_scores", {})
@@ -23,22 +23,11 @@ class BehaviorAnalyzerAgent:
         knowledge_context = ""
         if company_id:
             try:
-                import asyncio
-                try:
-                    loop = asyncio.get_event_loop()
-                    if loop.is_running():
-                        # 在已运行的 loop 中，使用 asyncio.ensure_future + callback 或直接跳过
-                        knowledge_context = ""
-                    else:
-                        knowledge_context = asyncio.run(
-                            knowledge_retriever.get_context_for_agent(
-                                agent_type="BEHAVIOR",
-                                query="company culture teamwork",
-                                company_id=str(company_id)
-                            )
-                        )
-                except RuntimeError:
-                    knowledge_context = ""
+                knowledge_context = await knowledge_retriever.get_context_for_agent(
+                    agent_type="BEHAVIOR",
+                    query="company culture teamwork",
+                    company_id=str(company_id)
+                )
             except Exception as e:
                 print(f"警告: 获取知识上下文失败: {e}")
 
@@ -51,11 +40,11 @@ class BehaviorAnalyzerAgent:
 
         if context:
             # 分析逻辑思维
-            logical = self.analyze_logical_thinking(context)
+            logical = await self.analyze_logical_thinking(context)
             behavior_scores["logical_thinking"] = logical.get("score", 70)
 
             # 使用公司知识上下文分析软技能
-            soft = self.analyze_soft_skills(context, knowledge_context)
+            soft = await self.analyze_soft_skills(context, knowledge_context)
             behavior_scores["communication"] = soft.get("communication_score", 70)
             behavior_scores["teamwork"] = soft.get("teamwork_score", 70)
             behavior_scores["stress_resistance"] = soft.get("stress_resistance", 70)
@@ -65,7 +54,7 @@ class BehaviorAnalyzerAgent:
         state["current_agent"] = "BEHAVIOR"
         return state
 
-    def analyze_logical_thinking(self, response: str) -> Dict[str, Any]:
+    async def analyze_logical_thinking(self, response: str) -> Dict[str, Any]:
         """分析回答的逻辑结构"""
         prompt = f"""分析这个面试回答的逻辑思维：
 
@@ -80,10 +69,10 @@ class BehaviorAnalyzerAgent:
 将逻辑思维打分（0-100）。
 返回包含分数（0-100）和简要解释的 JSON。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个分析逻辑思维的专家。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个分析逻辑思维的专家。")
         return self._parse_analysis_result(result)
 
-    def analyze_soft_skills(self, response: str, knowledge_context: str = "") -> Dict[str, Any]:
+    async def analyze_soft_skills(self, response: str, knowledge_context: str = "") -> Dict[str, Any]:
         """分析回答中展示的软技能"""
         context_section = f"\n\n公司文化上下文:\n{knowledge_context}" if knowledge_context else ""
         prompt = f"""分析这个面试回答的软技能：
@@ -98,10 +87,10 @@ class BehaviorAnalyzerAgent:
 
 返回包含 communication_score、teamwork_score、stress_resistance 和简要笔记的 JSON。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个评估软技能的专家。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个评估软技能的专家。")
         return self._parse_soft_skills_result(result)
 
-    def analyze_culture_fit(self, response: str, company_values: str = "") -> Dict[str, Any]:
+    async def analyze_culture_fit(self, response: str, company_values: str = "") -> Dict[str, Any]:
         """基于公司价值观分析文化契合度"""
         if not company_values:
             company_values = "我们重视创新、协作和持续学习"
@@ -120,7 +109,7 @@ class BehaviorAnalyzerAgent:
 
 返回包含 culture_fit_score（0-100）和契合度笔记的 JSON。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个评估文化契合度的专家。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个评估文化契合度的专家。")
         return self._parse_analysis_result(result)
 
     def _parse_analysis_result(self, result: str) -> Dict[str, Any]:

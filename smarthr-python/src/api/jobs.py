@@ -183,7 +183,7 @@ async def extract_tags(
     user_prompt = f"Extract skill tags from:\n\n{text[:4000]}"
 
     try:
-        result = llm_service.generate(prompt=user_prompt, system_prompt=system_prompt)
+        result = await llm_service.agenerate(prompt=user_prompt, system_prompt=system_prompt)
         text_result = result.strip()
         start = text_result.find("{")
         end = text_result.rfind("}")

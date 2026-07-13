@@ -12,7 +12,7 @@ class ReportGeneratorAgent:
     def __init__(self):
         self.llm = llm_service
 
-    def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
         """生成最终面试报告"""
         session_id = state.get("session_id", "")
         skill_scores = state.get("skill_scores", {})
@@ -20,10 +20,10 @@ class ReportGeneratorAgent:
         messages = state.get("messages", [])
 
         # 交叉验证分数
-        validated_scores = self.cross_validate(skill_scores, behavior_scores)
+        validated_scores = await self.cross_validate(skill_scores, behavior_scores)
 
         # 生成报告
-        report = self.generate_report(state, validated_scores)
+        report = await self.generate_report(state, validated_scores)
 
         state["report_data"] = report
         state["is_complete"] = True
@@ -31,7 +31,7 @@ class ReportGeneratorAgent:
 
         return state
 
-    def cross_validate(self, skill_scores: Dict[str, float],
+    async def cross_validate(self, skill_scores: Dict[str, float],
                        behavior_scores: Dict[str, float]) -> Dict[str, Any]:
         """交叉验证来自不同智能体的分数，检测不一致性"""
         prompt = f"""交叉验证以下面试评估分数：
@@ -50,10 +50,10 @@ class ReportGeneratorAgent:
 - contradictions: 检测到的问题列表
 - confidence: 我们对此评估的置信度（0-100）"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个专业的面试分析师。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个专业的面试分析师。")
         return self._parse_cross_validation(result)
 
-    def generate_report(self, state: Dict[str, Any], validated_scores: Dict[str, Any]) -> Dict[str, Any]:
+    async def generate_report(self, state: Dict[str, Any], validated_scores: Dict[str, Any]) -> Dict[str, Any]:
         """生成最终面试报告"""
         session_id = state.get("session_id", "")
         skill_scores = state.get("skill_scores", {})
@@ -107,7 +107,7 @@ class ReportGeneratorAgent:
 
 返回严格 JSON 格式，不要有其他任何文字。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个专业的面试报告撰写专家。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个专业的面试报告撰写专家。")
 
         # 解析并结构化报告
         report = self._parse_report(result)

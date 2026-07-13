@@ -13,7 +13,7 @@ class SkillEvaluatorAgent:
     def __init__(self):
         self.llm = llm_service
 
-    def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
         """基于最新回答处理技能评估"""
         messages = state.get("messages", [])
         skill_scores = state.get("skill_scores", {})
@@ -24,22 +24,11 @@ class SkillEvaluatorAgent:
         knowledge_context = ""
         if company_id:
             try:
-                import asyncio
-                # 使用 asyncio.run() 处理事件循环，或降级为空
-                try:
-                    loop = asyncio.get_event_loop()
-                    if loop.is_running():
-                        knowledge_context = ""
-                    else:
-                        knowledge_context = asyncio.run(
-                            knowledge_retriever.get_context_for_agent(
-                                agent_type="SKILL",
-                                query="technical requirements skills",
-                                company_id=str(company_id)
-                            )
-                        )
-                except RuntimeError:
-                    knowledge_context = ""
+                knowledge_context = await knowledge_retriever.get_context_for_agent(
+                    agent_type="SKILL",
+                    query="technical requirements skills",
+                    company_id=str(company_id)
+                )
             except Exception as e:
                 print(f"警告: 获取知识上下文失败: {e}")
 
@@ -52,11 +41,11 @@ class SkillEvaluatorAgent:
 
         if latest_response:
             # 从回答中提取技术声明
-            claims = self.extract_claims(latest_response)
+            claims = await self.extract_claims(latest_response)
 
             # 为每个声明的技能打分
             for claim in claims:
-                score = self.score_skill(claim, latest_response, knowledge_context)
+                score = await self.score_skill(claim, latest_response, knowledge_context)
                 skill_name = self._extract_skill_name(claim)
                 skill_scores[skill_name] = score
 
@@ -65,7 +54,7 @@ class SkillEvaluatorAgent:
         state["current_agent"] = "SKILL"
         return state
 
-    def extract_claims(self, message: str) -> List[str]:
+    async def extract_claims(self, message: str) -> List[str]:
         """从回答中提取技术声明"""
         prompt = f"""从以下面试回答中，提取候选人声明的所有技术技能。
 
@@ -79,10 +68,10 @@ class SkillEvaluatorAgent:
 
 返回一个 JSON 数组的声明。如果没有找到技术声明，返回空数组。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个技术技能分析师。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个技术技能分析师。")
         return self._parse_claims(result)
 
-    def verify_claim(self, claim: str, resume_text: str) -> bool:
+    async def verify_claim(self, claim: str, resume_text: str) -> bool:
         """验证声明是否与简历一致"""
         prompt = f"""将此面试声明与候选人的简历进行对比：
 
@@ -91,10 +80,10 @@ class SkillEvaluatorAgent:
 
 声明是否被简历支持？回答是或否，并简要解释。"""
 
-        result = self.llm.generate(prompt, system_prompt="你验证简历中的技术声明。")
+        result = await self.llm.agenerate(prompt, system_prompt="你验证简历中的技术声明。")
         return "是" in result.upper() or "YES" in result.upper()
 
-    def score_skill(self, skill: str, response: str, knowledge_context: str = "") -> float:
+    async def score_skill(self, skill: str, response: str, knowledge_context: str = "") -> float:
         """基于回答深度为技术技能打分"""
         context_section = f"\n\n公司知识库上下文:\n{knowledge_context}" if knowledge_context else ""
         prompt = f"""评估这个面试回答的技术深度：
@@ -110,7 +99,7 @@ class SkillEvaluatorAgent:
 
 只返回一个 0-100 的数字。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一个技术面试评估专家。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个技术面试评估专家。")
         try:
             return float(result.strip())
         except ValueError:
@@ -145,7 +134,7 @@ class SkillEvaluatorAgent:
         # 降级方案：按行分割
         return [line.strip() for line in result.split("\n") if line.strip()]
 
-    def verify_claims_with_tools(self, response: str, company_id: str = "") -> Dict[str, Any]:
+    async def verify_claims_with_tools(self, response: str, company_id: str = "") -> Dict[str, Any]:
         """Use tool-calling to autonomously verify candidate technical claims.
         Incremental enhancement - does not affect existing scoring."""
         import asyncio
@@ -185,7 +174,7 @@ class SkillEvaluatorAgent:
             '"summary": "verification summary"}'
         )
 
-        result = self.llm.generate_with_tools(
+        result = await self.llm.agenerate_with_tools(
             prompt=prompt,
             system_prompt="You are a rigorous technical fact-checking expert.",
             tools=tools_schema,

@@ -66,7 +66,7 @@ class RagPipeline:
         normalized_query = self._normalize_query(request.query)
         filters = self._build_filters(request)
         # Multi-query expansion: generate alternative queries for broader recall
-        rewritten = query_rewriter.rewrite(normalized_query)
+        rewritten = await query_rewriter.rewrite(normalized_query)
         all_queries = [normalized_query] + rewritten
         top_k_fetch = max(request.topK * 3, request.topK)
 

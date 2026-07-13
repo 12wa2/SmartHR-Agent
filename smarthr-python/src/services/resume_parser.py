@@ -79,7 +79,7 @@ class ResumeParser:
     async def parse_text(self, raw_text: str) -> Dict[str, Any]:
         """使用 LLM 将简历原文解析为结构化数据"""
         system_prompt, user_prompt = self._build_parsing_prompt(raw_text)
-        result = self.llm.generate(prompt=user_prompt, system_prompt=system_prompt)
+        result = await self.llm.agenerate(prompt=user_prompt, system_prompt=system_prompt)
 
         # 解析 LLM 响应为 JSON
         parsed = self._parse_json_response(result)

@@ -12,7 +12,7 @@ class MainInterviewerAgent:
     def __init__(self):
         self.llm = llm_service
 
-    def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
         """处理当前状态并生成下一个动作"""
         session_id = state.get("session_id", "")
         messages = state.get("messages", [])
@@ -26,7 +26,7 @@ class MainInterviewerAgent:
             state["current_agent"] = "MAIN"
 
             # 生成开场问题
-            opening_question = self._generate_opening_question(state)
+            opening_question = await self._generate_opening_question(state)
             state["current_question"] = {
                 "question": opening_question,
                 "question_type": "OPENING",
@@ -39,13 +39,13 @@ class MainInterviewerAgent:
 
         # 评估回答（如果有）
         if latest_message and latest_message.get("role") == "candidate":
-            response_quality = self._evaluate_response(latest_message.get("content", ""), state)
+            response_quality = await self._evaluate_response(latest_message.get("content", ""), state)
 
             # 决定下一个问题或结束
             if questions_asked >= 10:
                 state["is_complete"] = True
             else:
-                next_question = self._generate_next_question(state)
+                next_question = await self._generate_next_question(state)
                 state["current_question"] = next_question
         state["questions_asked"] = questions_asked + 1
 
@@ -64,7 +64,7 @@ class MainInterviewerAgent:
         # 同时，skill_evaluator 和 behavior_analyzer 可以直接检索
         return ""
 
-    def _generate_opening_question(self, state: Dict[str, Any]) -> str:
+    async def _generate_opening_question(self, state: Dict[str, Any]) -> str:
         """基于岗位和简历生成开场问题"""
         job_id = state.get("job_id", "")
         resume_id = state.get("resume_id", "")
@@ -83,9 +83,9 @@ class MainInterviewerAgent:
 
 只返回问题文本，不要添加其他评论。"""
 
-        return self.llm.generate(prompt, system_prompt="你是一位专业的面试官。")
+        return await self.llm.agenerate(prompt, system_prompt="你是一位专业的面试官。")
 
-    def _evaluate_response(self, response: str, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def _evaluate_response(self, response: str, state: Dict[str, Any]) -> Dict[str, Any]:
         """评估候选人的回答质量"""
         prompt = f"""评估这个面试回答：
 
@@ -98,10 +98,10 @@ class MainInterviewerAgent:
 
 返回包含分数的 JSON。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一位专业的面试分析师。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一位专业的面试分析师。")
         return {"response": response, "evaluation": result}
 
-    def _generate_next_question(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def _generate_next_question(self, state: Dict[str, Any]) -> Dict[str, Any]:
         """基于上下文生成下一个面试问题"""
         job_id = state.get("job_id", "")
         resume_id = state.get("resume_id", "")
@@ -143,7 +143,7 @@ class MainInterviewerAgent:
 
 将问题以 JSON 格式返回，包含：question, question_type, expected_skills。"""
 
-        result = self.llm.generate(prompt, system_prompt="你是一位专业的面试官。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一位专业的面试官。")
         return {
             "question": result,
             "question_type": question_type,

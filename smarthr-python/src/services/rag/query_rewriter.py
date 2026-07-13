@@ -24,7 +24,7 @@ class QueryRewriter:
     def _count(self) -> int:
         return max(1, int(getattr(settings, "query_rewrite_count", 3)))
 
-    def rewrite(self, query: str) -> List[str]:
+    async def rewrite(self, query: str) -> List[str]:
         """Return alternative queries (not including the original).
 
         Returns an empty list when disabled or on any failure, so the caller
@@ -45,7 +45,7 @@ class QueryRewriter:
         try:
             from src.services.llm_service import llm_service
 
-            result = llm_service.generate(
+            result = await llm_service.agenerate(
                 prompt=f"Query: {query}",
                 system_prompt=system_prompt,
             )
