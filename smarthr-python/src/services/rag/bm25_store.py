@@ -1,5 +1,6 @@
 """Small in-memory BM25 store used as the keyword side of hybrid retrieval."""
 
+import jieba
 import math
 import re
 from collections import Counter, defaultdict
@@ -11,7 +12,11 @@ def tokenize(text: str) -> List[str]:
     if not text:
         return []
     en_tokens = re.findall(r"[a-zA-Z0-9+#.\-]{2,}", text.lower())
-    cn_tokens = re.findall(r"[\u4e00-\u9fff]{1,2}", text)
+    cn_tokens = [
+        t.strip()
+        for t in jieba.cut(text)
+        if t.strip() and re.search(r"[\u4e00-\u9fff]", t.strip()) and len(t.strip()) >= 2
+    ]
     return en_tokens + cn_tokens
 
 
@@ -72,6 +77,24 @@ class BM25Store:
             and str(doc.metadata.get("sourceId") or doc.metadata.get("source_id")) == str(source_id)
         ]
         self.delete(collection, ids)
+
+    def rebuild_from_documents(self, collection: str, documents: List[Dict[str, Any]]):
+        """Rebuild the BM25 index for a collection from Chroma documents.
+
+        Each document dict should have: id, document (text), metadata.
+        """
+        self._collections[collection].clear()
+        self._doc_freqs[collection].clear()
+        self._avg_len[collection] = 0.0
+        valid = [d for d in documents if d.get("document")]
+        if not valid:
+            return
+        self.add(
+            collection,
+            [d["document"] for d in valid],
+            [d["id"] for d in valid],
+            [d.get("metadata") or {} for d in valid],
+        )
 
     def search(self, collection: str, query: str, top_k: int = 5, filters: Dict[str, Any] | None = None) -> List[Dict[str, Any]]:
         query_terms = tokenize(query)

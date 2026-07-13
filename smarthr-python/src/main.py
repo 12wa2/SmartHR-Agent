@@ -67,6 +67,25 @@ app.include_router(rag.router)
 app.include_router(system_config.router)
 
 
+@app.on_event("startup")
+async def rebuild_bm25_index():
+    """Rebuild in-memory BM25 index from persistent Chroma vectors on startup."""
+    try:
+        from src.services.vector_store import vector_store_service
+        from src.services.rag.bm25_store import bm25_store
+
+        collections = vector_store_service.list_collections()
+        total = 0
+        for col_name in collections:
+            docs = vector_store_service.get_all(col_name)
+            if docs:
+                bm25_store.rebuild_from_documents(col_name, docs)
+                total += len(docs)
+        print(f"[startup] BM25 index rebuilt: {total} chunks across {len(collections)} collections")
+    except Exception as exc:
+        print(f"[startup] BM25 rebuild skipped: {exc}")
+
+
 @app.get("/")
 async def root():
     return {"service": "SmartHR Python AI Service", "version": "1.0.0", "status": "running"}

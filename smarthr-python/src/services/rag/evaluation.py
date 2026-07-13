@@ -24,6 +24,8 @@ from src.services.rag.schemas import (
 
 METRIC_KEYS = ["faithfulness", "answerRelevancy", "contextPrecision", "contextRecall"]
 
+RETRIEVAL_METRIC_KEYS = ["hitRate", "recall", "mrr", "ndcg"]
+
 
 class RagEvaluationService:
     """Run sample-based RAG evaluation and keep the latest Python-side result."""
@@ -62,6 +64,7 @@ class RagEvaluationService:
                 ]
                 answer = sample.answer or self._build_answer(contexts)
                 metrics = self._heuristic_metrics(sample, answer, contexts)
+                metrics.update(self._retrieval_metrics(sample, source_ids))
                 passed, reason = self._sample_status(metrics, threshold, contexts, sample, source_ids)
                 result = RagEvaluationSampleResult(
                     question=sample.question,
@@ -100,7 +103,8 @@ class RagEvaluationService:
             notes = ragas_note or "已使用 Ragas + LLM 完整评测。"
             for idx, metrics in ragas_sample_metrics.items():
                 if idx < len(sample_results):
-                    sample_results[idx].metrics = metrics
+                    retrieval = self._retrieval_metrics(samples[idx], sample_results[idx].sourceIds)
+                    sample_results[idx].metrics = {**metrics, **retrieval}
                     ragas_contexts = ragas_rows[idx]["contexts"] if idx < len(ragas_rows) else []
                     passed, reason = self._sample_status(
                         metrics,
@@ -200,6 +204,49 @@ class RagEvaluationService:
             if compact:
                 snippets.append(compact[:260])
         return " ".join(snippets)
+
+    def _retrieval_metrics(
+        self,
+        sample: RagEvaluationSample,
+        source_ids: List[str],
+    ) -> Dict[str, float]:
+        """Compute retrieval-specific metrics: hitRate, recall, MRR, NDCG.
+
+        Requires expectedSourceIds in the sample. Returns zeros when not set
+        so the caller can safely merge without conditional logic.
+        """
+        expected = {str(sid) for sid in sample.expectedSourceIds}
+        if not expected:
+            return {key: 0.0 for key in RETRIEVAL_METRIC_KEYS}
+
+        retrieved = [str(sid) for sid in source_ids]
+        retrieved_set = set(retrieved)
+        hits = expected & retrieved_set
+
+        hit_rate = 1.0 if hits else 0.0
+        recall = len(hits) / len(expected) if expected else 0.0
+
+        mrr = 0.0
+        for rank, sid in enumerate(retrieved, start=1):
+            if sid in expected:
+                mrr = 1.0 / rank
+                break
+
+        dcg = sum(
+            1.0 / math.log2(rank + 1)
+            for rank, sid in enumerate(retrieved, start=1)
+            if sid in expected
+        )
+        ideal_hits = min(len(expected), len(retrieved))
+        idcg = sum(1.0 / math.log2(r + 1) for r in range(1, ideal_hits + 1))
+        ndcg = dcg / idcg if idcg > 0 else 0.0
+
+        return {
+            "hitRate": round(hit_rate, 4),
+            "recall": round(recall, 4),
+            "mrr": round(mrr, 4),
+            "ndcg": round(ndcg, 4),
+        }
 
     def _heuristic_metrics(
         self,
@@ -391,9 +438,10 @@ class RagEvaluationService:
 
     def _aggregate(self, sample_results: List[RagEvaluationSampleResult]) -> Dict[str, float]:
         if not sample_results:
-            return {key: 0.0 for key in METRIC_KEYS}
+            return {key: 0.0 for key in METRIC_KEYS + RETRIEVAL_METRIC_KEYS}
+        all_keys = METRIC_KEYS + RETRIEVAL_METRIC_KEYS
         aggregate = {}
-        for key in METRIC_KEYS:
+        for key in all_keys:
             values = [result.metrics.get(key, 0.0) for result in sample_results]
             aggregate[key] = round(sum(values) / len(values), 4)
         return aggregate

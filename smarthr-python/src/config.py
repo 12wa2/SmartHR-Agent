@@ -54,8 +54,14 @@ class Settings(BaseSettings):
         os.getenv("ENVIRONMENT", "development").lower() != "production",
     )
     rerank_provider: str = os.getenv("RERANK_PROVIDER", "hybrid")
+    rerank_api_key: str = os.getenv("RERANK_API_KEY", "")
     rerank_base_url: str = os.getenv("RERANK_BASE_URL", "")
     rerank_model: str = os.getenv("RERANK_MODEL", "bge-reranker-v2-m3")
+    rerank_top_n: int = int(os.getenv("RERANK_TOP_N", "20"))
+    # Query rewrite (multi-query expansion) for broader retrieval recall.
+    # Disabled by default to avoid extra LLM latency; enable when recall matters.
+    query_rewrite_enabled: bool = env_bool("QUERY_REWRITE_ENABLED", False)
+    query_rewrite_count: int = int(os.getenv("QUERY_REWRITE_COUNT", "3"))
 
     # RAG 评测配置。默认使用本地启发式评测；完整 RAGas 需要手动选择或设置 RAGAS_MODE=ragas。
     ragas_mode: str = os.getenv("RAGAS_MODE", "heuristic")

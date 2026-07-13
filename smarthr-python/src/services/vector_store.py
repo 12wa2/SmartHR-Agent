@@ -132,6 +132,24 @@ class VectorStoreService:
         """列出所有集合"""
         return [col.name for col in self.client.list_collections()]
 
+    def get_all(self, collection_name: str, limit: int = 10000) -> List[Dict[str, Any]]:
+        """Retrieve all documents with metadata from a collection."""
+        try:
+            collection = self.client.get_collection(collection_name)
+        except Exception:
+            return []
+        results = collection.get(limit=limit, include=["documents", "metadatas"])
+        if not results["ids"]:
+            return []
+        return [
+            {
+                "id": results["ids"][i],
+                "document": results["documents"][i] or "",
+                "metadata": results["metadatas"][i] if "metadatas" in results else {},
+            }
+            for i in range(len(results["ids"]))
+        ]
+
 
 # 全局实例
 vector_store_service = VectorStoreService()

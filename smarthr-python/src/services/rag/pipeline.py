@@ -7,6 +7,8 @@ from typing import Any, Dict, List
 
 from src.services.rag.bm25_store import bm25_store
 from src.services.rag.embedding_service import embedding_service
+from src.services.rag.query_rewriter import query_rewriter
+from src.services.rag.reranker_service import reranker_service
 from src.services.rag.schemas import RagEvidence, RagIndexRequest, RagIndexResponse, RagSearchRequest, RagSearchResponse, RagSource
 from src.services.vector_store import vector_store_service
 
@@ -63,26 +65,65 @@ class RagPipeline:
         started = time.time()
         normalized_query = self._normalize_query(request.query)
         filters = self._build_filters(request)
-        query_embedding = await embedding_service.embed_query(normalized_query)
-        vector_results = vector_store_service.search(
-            collection_name=request.collection,
-            query_embedding=query_embedding,
-            top_k=max(request.topK * 3, request.topK),
-            filters=filters,
-        )
+        # Multi-query expansion: generate alternative queries for broader recall
+        rewritten = query_rewriter.rewrite(normalized_query)
+        all_queries = [normalized_query] + rewritten
+        top_k_fetch = max(request.topK * 3, request.topK)
+
+        if len(all_queries) == 1:
+            query_embedding = await embedding_service.embed_query(all_queries[0])
+            vector_results = vector_store_service.search(
+                collection_name=request.collection,
+                query_embedding=query_embedding,
+                top_k=top_k_fetch,
+                filters=filters,
+            )
+        else:
+            vector_results = await self._multi_query_vector_search(
+                request.collection, all_queries, top_k_fetch, filters,
+            )
+
+        combined_query = " ".join(all_queries)
         keyword_results = bm25_store.search(
             collection=request.collection,
-            query=normalized_query,
-            top_k=max(request.topK * 3, request.topK),
+            query=combined_query,
+            top_k=top_k_fetch,
             filters=filters,
         )
 
         merged = self._merge_results(vector_results, keyword_results, request.sourceTypes)
-        sources = merged[:request.topK]
+
+        # Rerank: if a cross-encoder rerank API is configured, re-score the
+        # top candidates for higher precision before returning top_k.
+        rerank_used = False
+        if reranker_service.enabled and len(merged) > 1:
+            rerank_pool = merged[: max(request.topK * 3, request.topK)]
+            rerank_docs = [s.content for s in rerank_pool]
+            rerank_results = await reranker_service.rerank(
+                normalized_query, rerank_docs, top_n=request.topK
+            )
+            if rerank_results:
+                rerank_used = True
+                reranked: List[RagSource] = []
+                for item in rerank_results:
+                    idx = item["index"]
+                    if idx < len(rerank_pool):
+                        source = rerank_pool[idx]
+                        source.rerankScore = round(item["score"], 4)
+                        source.score = round(item["score"], 4)
+                        reranked.append(source)
+                sources = reranked[: request.topK]
+            else:
+                sources = merged[: request.topK]
+        else:
+            sources = merged[: request.topK]
+
         retrieval_scores = {
             "vectorCandidates": len(vector_results),
             "keywordCandidates": len(keyword_results),
             "returned": len(sources),
+            "reranked": rerank_used,
+            "queryRewritten": len(rewritten),
             "latencyMs": round((time.time() - started) * 1000, 2),
             "collection": request.collection,
             "query": normalized_query,
@@ -93,6 +134,7 @@ class RagPipeline:
                 "score": source.score,
                 "vectorScore": source.vectorScore,
                 "keywordScore": source.keywordScore,
+                "rerankScore": source.rerankScore,
             }
             for source in sources
         ]
@@ -105,6 +147,37 @@ class RagPipeline:
             rankScores=rank_scores,
             retrievalMetrics=retrieval_scores,
         )
+
+    async def _multi_query_vector_search(
+        self,
+        collection: str,
+        queries: List[str],
+        top_k: int,
+        filters: Dict[str, Any] | None,
+    ) -> List[Dict[str, Any]]:
+        """Run vector search for each query and merge by best distance per chunk."""
+        seen: Dict[str, Dict[str, Any]] = {}
+        for q in queries:
+            q_embedding = await embedding_service.embed_query(q)
+            partial = vector_store_service.search(
+                collection_name=collection,
+                query_embedding=q_embedding,
+                top_k=top_k,
+                filters=filters,
+            )
+            for item in partial:
+                cid = item.get("id")
+                if not cid:
+                    continue
+                existing = seen.get(cid)
+                if existing is None:
+                    seen[cid] = item
+                else:
+                    old_dist = existing.get("distance")
+                    new_dist = item.get("distance")
+                    if new_dist is not None and (old_dist is None or new_dist < old_dist):
+                        seen[cid] = item
+        return list(seen.values())
 
     def _normalize_query(self, query: str) -> str:
         return " ".join((query or "").strip().split())
