@@ -346,3 +346,44 @@ Agent 每次面试会经过 route -> main_interviewer / skill_evaluator / behavi
 - **改造后**：`graph.ainvoke()` -> 事件循环执行图 -> 每个 async 节点 `await client.ainvoke()` -> HTTP 等待期间释放事件循环处理其他请求。N 个并发面试 = 0 个线程被阻塞，事件循环高效复用。
 - **向后兼容**：同步 `generate()` / `chat()` / `generate_with_tools()` 保留，未使用的 `jd_extractor.py` 保持同步（无调用者）。
 - **LangGraph 混合节点**：`_route_node` / `_route_next_node` 保持同步（无 I/O），LangGraph 的 `ainvoke()` 自动将同步节点放入线程池执行，async 节点直接 await。
+
+
+## 阶段 15：RAG 评估量化指标
+
+### 背景
+
+项目内置 RAG 评估模块（`evaluation.py`），但从未实际运行过，缺乏量化数据支撑。面试时无法回答"你的 RAG 效果如何"。本次实际运行评估，获取 8 个指标的量化数据，写入 README 供简历引用。
+
+### 改动清单
+
+- [x] 修复 `embedding_service.py` 分批 embedding：DashScope API 限制单次最多 10 条文本，超过时自动分批请求（之前 35 chunk 一次性发送导致 400 错误）。
+- [x] 索引 `docs/hr-agent-flow.md`（21KB，35 chunks）到 Chroma 知识库，作为评估数据源。
+- [x] 重写 `evaluation_samples.json`，从 6 个样本扩展到 20 个样本，覆盖 5 个类别：
+  - 主设计文档查询（5 个，预期来源：hr-agent-flow）
+  - 面试题库查询（4 个，预期来源：question_bank）
+  - 评分手册查询（3 个，预期来源：scoring_guide）
+  - 多文档交叉查询（4 个，预期来源：2 个文档）
+  - 负样本（4 个，知识库外问题，预期来源：空）
+- [x] 每个样本提供预写答案（`answer` 字段），避免 faithfulness 循环论证（之前答案从检索上下文生成，faithfulness 虚高至 99.9%）。
+- [x] 运行 heuristic 模式评估，获取真实的 8 个指标量化结果。
+- [x] README 新增"📊 RAG 评估指标"章节，包含指标表格、分类别分析和关键发现。
+
+### 评估结果
+
+| 指标 | 值 | 说明 |
+| --- | --- | --- |
+| hitRate | 0.350 | 35% 查询命中预期来源 |
+| recall | 0.300 | 30% 预期来源被检索到 |
+| MRR | 0.350 | 命中时平均排名约第 3 |
+| NDCG | 1.029 | 排序质量 |
+| faithfulness | 0.659 | 65.9% 忠实于上下文 |
+| answerRelevancy | 0.806 | 80.6% 答案相关性 |
+| contextPrecision | 0.262 | 26.2% 上下文精确度 |
+| contextRecall | 0.594 | 59.4% 上下文覆盖度 |
+
+### 关键发现
+
+- **大文档压制问题**：35 chunks 的设计文档在向量空间中占据主导，7/3 chunks 的小文档在 topK=6 检索中完全被挤出。主文档查询 hitRate=100%，小文档查询 hitRate=0%。
+- **faithfulness 真实化**：预写答案替代从上下文生成的答案后，faithfulness 从虚高的 99.9% 降至真实的 65.9%。
+- **负样本正确**：知识库外问题未命中任何预期来源，系统未产生虚假匹配。
+- **优化方向**：文档级去重、平衡采样、metadata 权重调整。

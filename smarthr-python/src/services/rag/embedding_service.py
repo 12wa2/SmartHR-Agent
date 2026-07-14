@@ -67,7 +67,12 @@ class EmbeddingService:
         if self._is_local_provider():
             vectors = client.encode(texts, normalize_embeddings=True)
             return [self._vector_to_list(vector) for vector in vectors]
-        return await client.aembed_documents(texts)
+        batch_size = 10
+        all_embeddings: List[List[float]] = []
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i : i + batch_size]
+            all_embeddings.extend(await client.aembed_documents(batch))
+        return all_embeddings
 
     async def embed_query(self, text: str) -> List[float]:
         client = self._get_client()

@@ -1,0 +1,14 @@
+{
+  "aggregate": {
+    "hitRate": 0.35,
+    "recall": 0.3,
+    "mrr": 0.35,
+    "ndcg": 1.0288,
+    "faithfulness": 0.6594,
+    "answerRelevancy": 0.806,
+    "contextPrecision": 0.2624,
+    "contextRecall": 0.594
+  },
+  "passed": 1,
+  "total": 20
+}

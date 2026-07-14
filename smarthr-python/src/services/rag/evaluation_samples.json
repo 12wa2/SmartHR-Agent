@@ -1,32 +1,218 @@
 [
   {
-    "question": "AI 应用开发工程师面试中，如何评估候选人的 RAG 能力？",
-    "groundTruth": "评估 RAG 能力应检查候选人是否能说明文档解析、结构化切分、metadata 标注、embedding 入库、BM25 关键词索引、混合检索、轻量排序、evidence 输出、traceId 和无证据不生成结论。5 分回答还应能结合项目经验说明如何排查召回不准。",
-    "sourceTypes": ["knowledge"]
+    "question": "HR 创建岗位的 API 接口是什么？",
+    "answer": "HR 通过 POST /api/jobs 接口创建岗位，需要填写职位职责、要求和技能标签。",
+    "groundTruth": "POST /api/jobs 创建岗位，包含职责、要求、技能标签",
+    "expectedSourceIds": [
+      "eval-hr-flow-001"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
   },
   {
-    "question": "招聘系统里如何设计和迭代 Prompt，让面试问题和报告更可靠？",
-    "groundTruth": "Prompt 调优应包含角色、任务、输入上下文、输出 JSON 结构、评分维度、证据引用要求和禁止事项。迭代方法包括收集失败案例、对比标准答案、固定输出 schema、降低温度、增加 few-shot 示例、记录 traceId 和 evidence，并用评测集持续验证。",
-    "sourceTypes": ["knowledge"]
+    "question": "面试会话初始化时如何准备 RAG 证据？",
+    "answer": "面试会话初始化时调用 _prepare_session_evidence 函数，索引 JD 和简历文本，检索 top6 证据片段。",
+    "groundTruth": "_prepare_session_evidence 索引 JD+简历，检索 top6 证据",
+    "expectedSourceIds": [
+      "eval-hr-flow-001"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
   },
   {
-    "question": "为什么 RAG 检索要融合语义相似度和关键词得分？",
-    "groundTruth": "语义相似度适合同义表达和上下文相关内容，关键词得分适合命中精确技能、产品名、证书、年限和框架名。混合检索先扩大候选集，再融合 embedding 相似度与 BM25 关键词得分，可以减少漏召回。轻量排序应结合 sourceType、metadata、向量分、关键词分和业务过滤，最后输出 evidence 和 retrievalScores。",
-    "sourceTypes": ["knowledge"]
+    "question": "简历匹配输出包含哪些字段？",
+    "answer": "简历匹配输出包含匹配分、匹配理由、技能命中、技能缺口、风险点和证据片段。",
+    "groundTruth": "匹配分、匹配理由、技能命中、技能缺口、风险点、证据片段",
+    "expectedSourceIds": [
+      "eval-hr-flow-001"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
   },
   {
-    "question": "生成面试报告时，录用建议必须依据哪些证据？",
-    "groundTruth": "录用建议必须回溯到岗位要求、简历内容、知识库规范和面试问答记录。报告中的能力评分、风险点、追问依据和最终建议都应附带 evidence，包括 sourceType、sourceId、title、chunkId、score、text 和 highlight。证据不足时不能给出确定性录用建议。",
-    "sourceTypes": ["knowledge"]
+    "question": "LangGraph 面试图包含哪些节点？",
+    "answer": "LangGraph 面试图包含 route、main_interviewer、skill_evaluator、behavior_analyzer、report_generator 五个节点。",
+    "groundTruth": "route、main_interviewer、skill_evaluator、behavior_analyzer、report_generator",
+    "expectedSourceIds": [
+      "eval-hr-flow-001"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
   },
   {
-    "question": "AI 面试系统在提问和评价时需要遵守哪些合规边界？",
-    "groundTruth": "面试问题必须围绕岗位能力、项目经验、技能掌握、协作方式和问题解决能力。不得询问或评价年龄、婚育、民族、宗教、健康隐私、家庭情况等与岗位无关的信息。评价必须基于岗位、简历、知识库和面试记录中的证据，不得凭空推断人格、忠诚度或稳定性。",
-    "sourceTypes": ["knowledge"]
+    "question": "候选人面试链接如何鉴权？",
+    "answer": "候选人面试链接使用 token 鉴权，HR 创建邀请时生成 token，候选人通过 URL 中的 token 访问，不需要 JWT 登录。",
+    "groundTruth": "token 鉴权，HR 创建邀请生成 token，URL 中携带 token，不需要 JWT",
+    "expectedSourceIds": [
+      "eval-hr-flow-001"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
   },
   {
-    "question": "请设计一个岗位到报告的 AI 招聘闭环系统，关键数据应如何流转？",
-    "groundTruth": "岗位录入后结构化保存职责和技能标签，知识库上传后解析切分并入库，简历上传后解析并索引，匹配阶段输出 matchScore、summary、matchedSkills、missingSkills、risks 和 evidence。面试阶段基于岗位、简历、匹配证据和知识库生成带依据的问题，保存问题、回答、评分依据和 evidence。报告阶段复用全部证据输出录用建议、能力评分、风险点和追问依据。",
-    "sourceTypes": ["knowledge"]
+    "question": "RAG 能力评估的标准面试问题是什么？",
+    "answer": "标准问题是请说明一个企业知识库 RAG 系统从文档上传到回答生成的完整链路。",
+    "groundTruth": "请说明企业知识库 RAG 系统从文档上传到回答生成的完整链路",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "为什么不能只用固定窗口切分知识库文档？",
+    "answer": "固定窗口切分会破坏语义完整性，导致跨段信息丢失，应使用结构化切分结合 metadata 标注。",
+    "groundTruth": "固定窗口破坏语义完整性，应结构化切分+metadata",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "如何避免不同简历岗位之间的证据串库？",
+    "answer": "通过 sourceType、sourceId、companyId 等 metadata 过滤，确保检索时只返回当前会话相关的证据。",
+    "groundTruth": "通过 sourceType、sourceId、companyId metadata 过滤",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "Prompt 调优面试题的追问有哪些？",
+    "answer": "追问包括如何处理模型输出格式不稳定、如何评估 Prompt 改进效果、如何避免模型幻觉等。",
+    "groundTruth": "输出格式不稳定、评估改进效果、避免幻觉",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "面试评分的总原则是什么？",
+    "answer": "所有评分必须基于证据，有效证据包括岗位要求、简历内容、知识库规范和面试记录，不得基于主观印象或与岗位无关的信息。",
+    "groundTruth": "基于证据，不得基于主观印象或年龄婚育等无关信息",
+    "expectedSourceIds": [
+      "402bed56-0578-4173-b8df-1f5518b3453d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "能力评分包含哪些维度？",
+    "answer": "能力评分包含技术匹配度、项目真实性、RAG 理解深度、工程落地能力和沟通与复盘能力五个维度。",
+    "groundTruth": "技术匹配度、项目真实性、RAG理解深度、工程落地能力、沟通复盘能力",
+    "expectedSourceIds": [
+      "402bed56-0578-4173-b8df-1f5518b3453d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "录用建议可以使用哪些结论？",
+    "answer": "录用建议只能使用建议推进、谨慎推进、暂不建议三类结论，每个结论必须包含依据，证据不足时应输出证据不足建议补充追问。",
+    "groundTruth": "建议推进、谨慎推进、暂不建议，必须附依据",
+    "expectedSourceIds": [
+      "402bed56-0578-4173-b8df-1f5518b3453d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "RAG 题的 5 分回答标准是什么？",
+    "answer": "5 分回答必须完整说明文档解析、结构化切分、metadata、embedding、BM25、混合检索、轻量排序、evidence 输出和无证据约束。",
+    "groundTruth": "完整说明解析、切分、metadata、embedding、BM25、混合检索、排序、evidence、无证据约束",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d",
+      "402bed56-0578-4173-b8df-1f5518b3453d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "Prompt 调优题的评分锚点是什么？",
+    "answer": "5 分包含角色定义、任务边界、输出 JSON schema、证据引用、few-shot 示例和评测集验证；3 分缺少证据约束；1 分只有修改提示词多试几次。",
+    "groundTruth": "5分:角色+任务+schema+证据+few-shot+评测, 3分缺证据约束, 1分只改提示词",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d",
+      "402bed56-0578-4173-b8df-1f5518b3453d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "面试报告中如何保证建议有依据？",
+    "answer": "报告中的录用建议必须回溯到岗位要求、简历内容、知识库规范和面试问答记录，能力评分和风险点都应附带 evidence。",
+    "groundTruth": "建议回溯到岗位要求、简历、知识库、面试记录，评分和风险点附 evidence",
+    "expectedSourceIds": [
+      "eval-hr-flow-001",
+      "402bed56-0578-4173-b8df-1f5518b3453d"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "如何判断召回结果是否支持最终回答？",
+    "answer": "通过 evidence 字段回溯 sourceType、sourceId、chunkId、score 和 highlight，验证检索结果是否真正支持答案，无证据不生成结论。",
+    "groundTruth": "通过 evidence 回溯 sourceType/sourceId/chunkId/score，无证据不生成结论",
+    "expectedSourceIds": [
+      "23a7face-9ed8-4dab-bcf6-8a364632a24d",
+      "eval-hr-flow-001"
+    ],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "如何配置 Kubernetes 集群的自动扩缩容？",
+    "answer": "这个问题的答案不在知识库中。",
+    "groundTruth": "",
+    "expectedSourceIds": [],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "Python 装饰器的底层实现原理是什么？",
+    "answer": "这个问题的答案不在知识库中。",
+    "groundTruth": "",
+    "expectedSourceIds": [],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "如何使用 React Hooks 实现 useState 和 useEffect？",
+    "answer": "这个问题的答案不在知识库中。",
+    "groundTruth": "",
+    "expectedSourceIds": [],
+    "sourceTypes": [
+      "knowledge"
+    ]
+  },
+  {
+    "question": "MySQL 索引的 B+ 树结构和工作原理是什么？",
+    "answer": "这个问题的答案不在知识库中。",
+    "groundTruth": "",
+    "expectedSourceIds": [],
+    "sourceTypes": [
+      "knowledge"
+    ]
   }
 ]

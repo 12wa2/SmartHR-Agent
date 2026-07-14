@@ -1,0 +1,46 @@
+{
+  "company_id": 3347992,
+  "top_k": 20,
+  "timestamp": "2026-07-14T13:46:27",
+  "results": [
+    {
+      "query": "有微服务架构经验的Java开发",
+      "baseline_total": 38,
+      "agent_total": 20,
+      "baseline_items": 12,
+      "agent_items": 20,
+      "overlap_count": 5,
+      "agent_unique_count": 15,
+      "baseline_unique_count": 7,
+      "agent_iterations": 0,
+      "agent_llm_calls": 6,
+      "agent_degraded": "budget_exceeded",
+      "agent_rerank_used": true,
+      "baseline_elapsed_s": 19.32,
+      "agent_elapsed_s": 223.27
+    },
+    {
+      "query": "做过数据中台的数据工程师",
+      "baseline_total": 42,
+      "agent_total": 20,
+      "baseline_items": 20,
+      "agent_items": 20,
+      "overlap_count": 1,
+      "agent_unique_count": 19,
+      "baseline_unique_count": 19,
+      "agent_iterations": 0,
+      "agent_llm_calls": 5,
+      "agent_degraded": "budget_exceeded",
+      "agent_rerank_used": true,
+      "baseline_elapsed_s": 15.23,
+      "agent_elapsed_s": 180.76
+    }
+  ],
+  "summary": {
+    "queries": 2,
+    "total_baseline_items": 32,
+    "total_agent_items": 40,
+    "avg_overlap": 3.0,
+    "avg_agent_unique": 17.0
+  }
+}
