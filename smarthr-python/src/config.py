@@ -1,8 +1,11 @@
 # SmartHR Python 服务配置
 
+import logging
 import os
 from pydantic_settings import BaseSettings
 from typing import Optional
+logger = logging.getLogger(__name__)
+
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -133,5 +136,5 @@ if settings.langsmith_tracing and settings.langsmith_api_key:
     os.environ["LANGCHAIN_API_KEY"] = settings.langsmith_api_key
     os.environ["LANGCHAIN_PROJECT"] = settings.langsmith_project
     os.environ["LANGCHAIN_ENDPOINT"] = settings.langsmith_endpoint
-    print(f"[config] LangSmith tracing enabled, project={settings.langsmith_project}")
+    logger.info(f"[config] LangSmith tracing enabled, project={settings.langsmith_project}")
 

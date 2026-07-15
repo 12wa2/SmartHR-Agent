@@ -4,6 +4,7 @@ Interview API + service logic.
 All endpoints return UnifiedResponse format with JWT auth.
 """
 
+import logging
 import asyncio
 import json
 import uuid
@@ -24,6 +25,8 @@ from src.services.interview_state_manager import interview_state_manager
 from src.services.context_manager import context_manager
 from src.services.candidate_profile_service import candidate_profile_service
 from src.services.rag.evidence_service import rag_evidence_service
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter(prefix="/api/interview", tags=["Interview"])
 
@@ -125,7 +128,7 @@ async def _prepare_session_evidence(
         result["retrievalScores"] = search_response.retrievalScores
         result["rankScores"] = search_response.rankScores
     except Exception as e:
-        print(f"[interview] prepare evidence failed: {e}")
+        logger.warning(f"[interview] prepare evidence failed: {e}")
     return result
 
 
@@ -193,7 +196,7 @@ async def _mark_session_completed(db: AsyncSession, session_id: str) -> None:
             db_sess.status = "COMPLETED"
             await db.flush()
     except Exception as e:
-        print(f"[interview] update session status to COMPLETED failed: {e}")
+        logger.warning(f"[interview] update session status to COMPLETED failed: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -283,12 +286,12 @@ async def create_session(
     try:
         await interview_state_manager.save_state(session_id, initial_state)
     except Exception as e:
-        print(f"[interview] save initial state failed: {e}")
+        logger.warning(f"[interview] save initial state failed: {e}")
 
     try:
         final_state = await _run_interview_graph(initial_state)
     except Exception as e:
-        print(f"[interview] LangGraph opening generation failed: {e}")
+        logger.warning(f"[interview] LangGraph opening generation failed: {e}")
         raise UnifiedError(f"LangGraph opening generation failed: {e}", code=500)
 
     first_question = final_state.get("current_question") or {}
@@ -304,7 +307,7 @@ async def create_session(
         final_state["messages"] = await interview_state_manager.get_history(session_id)
         await interview_state_manager.save_state(session_id, final_state)
     except Exception as e:
-        print(f"[interview] save final state failed: {e}")
+        logger.warning(f"[interview] save final state failed: {e}")
 
     try:
         session = InterviewSession(
@@ -317,7 +320,7 @@ async def create_session(
         db.add(session)
         await db.flush()
     except Exception as e:
-        print(f"[interview] save session to MySQL failed: {e}")
+        logger.warning(f"[interview] save session to MySQL failed: {e}")
 
     return success({
         "sessionId": session_id,
@@ -390,13 +393,13 @@ async def send_message(
     try:
         await interview_state_manager.append_message(session_id, role="candidate", content=request.message)
     except Exception as e:
-        print(f"[interview] append_message failed: {e}")
+        logger.warning(f"[interview] append_message failed: {e}")
 
     try:
         history = await interview_state_manager.get_history(session_id)
         state["messages"] = history
     except Exception as e:
-        print(f"[interview] get_history failed: {e}")
+        logger.warning(f"[interview] get_history failed: {e}")
 
     questions_asked = int(state.get("questions_asked", 0) or 0)
     job_description = state.get("extracted_info", {}).get("job_description", "")
@@ -418,7 +421,7 @@ async def send_message(
             },
         )
     except Exception as e:
-        print(f"[interview] index interview turn failed: {e}")
+        logger.warning(f"[interview] index interview turn failed: {e}")
 
     basis_evidence: List[Dict[str, Any]] = []
     evidence_trace_id = None
@@ -455,7 +458,7 @@ async def send_message(
         extracted_info["last_rank_scores"] = rank_scores
         state["extracted_info"] = extracted_info
     except Exception as e:
-        print(f"[interview] evidence retrieval failed: {e}")
+        logger.warning(f"[interview] evidence retrieval failed: {e}")
 
     state["graph_action"] = "message"
     state["candidate_message"] = request.message
@@ -467,14 +470,14 @@ async def send_message(
         state = await _run_interview_graph(state)
         state = await _persist_graph_scores(session_id, state)
     except Exception as e:
-        print(f"[interview] LangGraph message turn failed: {e}")
+        logger.warning(f"[interview] LangGraph message turn failed: {e}")
         raise UnifiedError(f"LangGraph interview turn failed: {e}", code=500)
 
     if state.get("is_complete"):
         try:
             await interview_state_manager.save_state(session_id, state)
         except Exception as e:
-            print(f"[interview] save state failed: {e}")
+            logger.warning(f"[interview] save state failed: {e}")
         await _mark_session_completed(db, session_id)
         return success({
             "sessionId": session_id,
@@ -498,7 +501,7 @@ async def send_message(
         state["messages"] = await interview_state_manager.get_history(session_id)
         await interview_state_manager.save_state(session_id, state)
     except Exception as e:
-        print(f"[interview] save state failed: {e}")
+        logger.warning(f"[interview] save state failed: {e}")
 
     return success({
         "sessionId": session_id,
@@ -526,7 +529,7 @@ async def end_session(
         state["skill_scores"] = await interview_state_manager.get_skill_scores(session_id)
         state["behavior_scores"] = await interview_state_manager.get_behavior_scores(session_id)
     except Exception as e:
-        print(f"[interview] sync state before report failed: {e}")
+        logger.warning(f"[interview] sync state before report failed: {e}")
 
     state["graph_action"] = "end"
     state["is_complete"] = True
@@ -534,7 +537,7 @@ async def end_session(
     try:
         result = await _run_interview_graph(state)
     except Exception as e:
-        print(f"[interview] LangGraph report generation failed: {e}")
+        logger.warning(f"[interview] LangGraph report generation failed: {e}")
         raise UnifiedError(f"LangGraph report generation failed: {e}", code=500)
 
     await interview_state_manager.save_state(session_id, result)
@@ -561,7 +564,7 @@ async def end_session(
             db_session.status = "COMPLETED"
             await db.flush()
     except Exception as e:
-        print(f"[interview] save report to MySQL failed: {e}")
+        logger.warning(f"[interview] save report to MySQL failed: {e}")
 
     try:
         _resume_id = state.get("resume_id", "")
@@ -580,7 +583,7 @@ async def end_session(
             report_data=report_data,
         )
     except Exception as e:
-        print(f"[interview] save candidate profile failed: {e}")
+        logger.warning(f"[interview] save candidate profile failed: {e}")
 
     return success({
         "sessionId": session_id,

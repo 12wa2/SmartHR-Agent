@@ -63,6 +63,7 @@ class RagSearchResponse(BaseModel):
     rankScores: List[Dict[str, Any]] = Field(default_factory=list)
     retrievalMetrics: Dict[str, Any] = Field(default_factory=dict)
     traceId: Optional[str] = None
+    retrievalWarning: Optional[str] = None
 
 
 class RagEvaluationSample(BaseModel):

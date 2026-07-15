@@ -3,6 +3,7 @@
 Merged backend: business APIs + AI/RAG services.
 """
 
+import logging
 import sys
 import os
 
@@ -15,7 +16,10 @@ from fastapi.responses import JSONResponse
 
 from src.api import auth, company, health, jobs, resumes, interview, knowledge, rag, system_config
 from src.config import settings
+from src.logging_config import setup_logging
 from src.response import UnifiedError, error
+
+setup_logging()
 
 app = FastAPI(
     title=settings.app_name,
@@ -63,6 +67,8 @@ app.include_router(resumes.router)
 app.include_router(health.router, tags=["Health"])
 app.include_router(interview.router, tags=["Interview"])
 from src.api import candidate
+logger = logging.getLogger(__name__)
+
 app.include_router(candidate.router, tags=["Candidate Interview"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["Knowledge"])
 app.include_router(rag.router)
@@ -83,9 +89,9 @@ async def rebuild_bm25_index():
             if docs:
                 bm25_store.rebuild_from_documents(col_name, docs)
                 total += len(docs)
-        print(f"[startup] BM25 index rebuilt: {total} chunks across {len(collections)} collections")
+        logger.info(f"[startup] BM25 index rebuilt: {total} chunks across {len(collections)} collections")
     except Exception as exc:
-        print(f"[startup] BM25 rebuild skipped: {exc}")
+        logger.info(f"[startup] BM25 rebuild skipped: {exc}")
 
 @app.on_event("startup")
 async def ensure_candidate_profiles_table():
@@ -116,9 +122,34 @@ async def ensure_candidate_profiles_table():
                     INDEX idx_session_id (session_id)
                 )
             """))
-        print("[startup] candidate_profiles table ready")
+        logger.info("[startup] candidate_profiles table ready")
     except Exception as exc:
-        print(f"[startup] candidate_profiles table check skipped: {exc}")
+        logger.info(f"[startup] candidate_profiles table check skipped: {exc}")
+
+
+@app.on_event("startup")
+async def ensure_interview_state_checkpoints_table():
+    """Create interview_state_checkpoints table if not exists (checkpoint recovery)."""
+    try:
+        from src.db.database import engine
+        from sqlalchemy import text
+        async with engine.begin() as conn:
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS interview_state_checkpoints (
+                    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                    session_id VARCHAR(100) NOT NULL,
+                    state_snapshot TEXT,
+                    current_agent VARCHAR(50),
+                    questions_asked INT DEFAULT 0,
+                    status VARCHAR(50),
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_session_id (session_id),
+                    INDEX idx_session_id (session_id)
+                )
+            """))
+        logger.info("[startup] interview_state_checkpoints table ready")
+    except Exception as exc:
+        logger.info(f"[startup] interview_state_checkpoints table check skipped: {exc}")
 
 
 @app.get("/")

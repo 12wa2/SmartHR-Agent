@@ -4,8 +4,11 @@
 
 import asyncio
 import json
+import logging
 from typing import Dict, Any, List, Optional
 from src.services.redis_service import redis_service
+
+logger = logging.getLogger(__name__)
 
 
 class InterviewStateManager:
@@ -16,18 +19,70 @@ class InterviewStateManager:
         self.ttl = 86400  # 24 小时
 
     async def save_state(self, session_id: str, state: Dict[str, Any]):
-        """将当前面试状态保存到 Redis"""
+        """将当前面试状态保存到 Redis，并同步快照到 MySQL 作为兜底。"""
         key = f"interview:{session_id}:state"
         # 将状态序列化为 JSON
         serialized = self._serialize_state(state)
         self.redis.set(key, serialized, expire=self.ttl)
+        # 同步检查点到 MySQL：Redis 丢失（重启/TTL 过期）时可恢复断点续面
+        await self.save_checkpoint(session_id, state)
 
     async def load_state(self, session_id: str) -> Optional[Dict[str, Any]]:
-        """从 Redis 加载面试状态"""
+        """从 Redis 加载面试状态；Redis 缺失时回退到 MySQL 检查点。"""
         key = f"interview:{session_id}:state"
         data = self.redis.get(key)
         if data:
             return self._deserialize_state(data)
+        # Redis 未命中，尝试从 MySQL 检查点恢复
+        checkpoint = await self.load_checkpoint(session_id)
+        if checkpoint:
+            # 恢复后回写 Redis，避免后续每次都查 MySQL
+            self.redis.set(key, self._serialize_state(checkpoint), expire=self.ttl)
+            return checkpoint
+        return None
+
+    async def save_checkpoint(self, session_id: str, state: Dict[str, Any]):
+        """将面试状态快照持久化到 MySQL（断点续面兜底，失败不影响主流程）。"""
+        try:
+            from src.db.database import async_session_factory
+            from src.db.models import InterviewStateCheckpoint
+            from sqlalchemy import select
+
+            snapshot = self._serialize_state(state)
+            async with async_session_factory() as session:
+                row = await session.scalar(
+                    select(InterviewStateCheckpoint).where(
+                        InterviewStateCheckpoint.session_id == session_id
+                    )
+                )
+                if row is None:
+                    row = InterviewStateCheckpoint(session_id=session_id)
+                    session.add(row)
+                row.state_snapshot = snapshot
+                row.current_agent = str(state.get("current_agent", "") or "")
+                row.questions_asked = int(state.get("questions_asked", 0) or 0)
+                row.status = str(state.get("status", "") or "")
+                await session.commit()
+        except Exception as exc:
+            logger.warning(f"[state_manager] save_checkpoint failed: {exc}")
+
+    async def load_checkpoint(self, session_id: str) -> Optional[Dict[str, Any]]:
+        """从 MySQL 加载面试状态快照（Redis 缺失时兜底恢复）。"""
+        try:
+            from src.db.database import async_session_factory
+            from src.db.models import InterviewStateCheckpoint
+            from sqlalchemy import select
+
+            async with async_session_factory() as session:
+                row = await session.scalar(
+                    select(InterviewStateCheckpoint).where(
+                        InterviewStateCheckpoint.session_id == session_id
+                    )
+                )
+                if row and row.state_snapshot:
+                    return self._deserialize_state(row.state_snapshot)
+        except Exception as exc:
+            logger.warning(f"[state_manager] load_checkpoint failed: {exc}")
         return None
 
     async def append_message(self, session_id: str, role: str, content: str, metadata: Dict[str, Any] = None):

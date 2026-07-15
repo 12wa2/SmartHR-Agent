@@ -2,11 +2,14 @@
 文档处理器 - PDF/Word 处理、分块和向量化
 """
 
+import logging
 import io
 from typing import List, Dict, Any, Optional
 
 from src.config import settings
 from src.services.rag.chunker import semantic_chunk_text
+logger = logging.getLogger(__name__)
+
 
 
 class DocumentProcessor:
@@ -173,7 +176,7 @@ class DocumentProcessor:
                 results[path] = chunk_ids
             except Exception as e:
                 results[path] = []
-                print(f"处理 {path} 时出错: {e}")
+                logger.warning(f"处理 {path} 时出错: {e}")
         return results
 
 

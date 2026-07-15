@@ -2,9 +2,12 @@
 技能评估智能体 - 评估技术深度并核验事实
 """
 
+import logging
 from typing import Dict, Any, List
 from src.services.llm_service import llm_service
 from src.services.knowledge_retriever import knowledge_retriever
+logger = logging.getLogger(__name__)
+
 
 
 class SkillEvaluatorAgent:
@@ -30,7 +33,7 @@ class SkillEvaluatorAgent:
                     company_id=str(company_id)
                 )
             except Exception as e:
-                print(f"警告: 获取知识上下文失败: {e}")
+                logger.warning(f"警告: 获取知识上下文失败: {e}")
 
         # 获取最新候选人回答
         latest_response = None

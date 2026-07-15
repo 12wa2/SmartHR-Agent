@@ -1,6 +1,8 @@
 """Unified RAG indexing and hybrid retrieval pipeline."""
 
+import hashlib
 import json
+import logging
 import time
 import uuid
 from typing import Any, Dict, List
@@ -13,6 +15,8 @@ from src.services.rag.query_rewriter import query_rewriter
 from src.services.rag.reranker_service import reranker_service
 from src.services.rag.schemas import RagEvidence, RagIndexRequest, RagIndexResponse, RagSearchRequest, RagSearchResponse, RagSource
 from src.services.vector_store import vector_store_service
+
+logger = logging.getLogger(__name__)
 
 
 class RagPipeline:
@@ -27,6 +31,20 @@ class RagPipeline:
                 sourceId=request.sourceId,
                 chunkIds=[],
             )
+
+        # 内容去重：计算 content hash，若已有相同内容则复用已有 sourceId（更新而非重复索引）
+        content_hash = hashlib.md5("".join(cleaned_chunks).encode("utf-8")).hexdigest()
+        if request.metadata is None:
+            request.metadata = {}
+        request.metadata["content_hash"] = content_hash
+
+        existing = vector_store_service.get_by_metadata(
+            request.collection, {"content_hash": content_hash}, limit=1
+        )
+        if existing:
+            existing_sid = str(existing[0].get("metadata", {}).get("source_id", ""))
+            if existing_sid and existing_sid != str(request.sourceId):
+                request = request.model_copy(update={"sourceId": existing_sid})
 
         chunk_ids = [
             f"{request.sourceType}:{request.sourceId}:chunk:{idx}"
@@ -95,6 +113,17 @@ class RagPipeline:
 
         merged = self._merge_results(vector_results, keyword_results, request.sourceTypes)
 
+        # 检索失败告警：向量与关键词检索均无结果时记录告警，便于排查知识库缺失
+        retrieval_warning = None
+        if not merged:
+            retrieval_warning = "no_results"
+            logger.warning(
+                "RAG retrieval returned no results | collection=%s query=%s "
+                "vectorCandidates=%d keywordCandidates=%d",
+                request.collection, normalized_query,
+                len(vector_results), len(keyword_results),
+            )
+
         # Rerank: if a cross-encoder rerank API is configured, re-score the
         # top candidates for higher precision before returning top_k.
         rerank_used = False
@@ -124,6 +153,7 @@ class RagPipeline:
             "vectorCandidates": len(vector_results),
             "keywordCandidates": len(keyword_results),
             "returned": len(sources),
+            "retrievalWarning": retrieval_warning,
             "reranked": rerank_used,
             "diversified": settings.rag_max_chunks_per_source > 0,
             "queryRewritten": len(rewritten),
@@ -149,6 +179,7 @@ class RagPipeline:
             retrievalScores=retrieval_scores,
             rankScores=rank_scores,
             retrievalMetrics=retrieval_scores,
+            retrievalWarning=retrieval_warning,
         )
 
     async def _multi_query_vector_search(

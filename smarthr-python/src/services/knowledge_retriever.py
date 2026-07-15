@@ -2,8 +2,11 @@
 知识检索器 - 从 Chroma 企业知识库进行 RAG 检索
 """
 
+import logging
 from typing import List, Dict, Any, Optional
 from src.services.vector_store import vector_store_service
+logger = logging.getLogger(__name__)
+
 
 
 class KnowledgeRetriever:
@@ -114,7 +117,7 @@ class KnowledgeRetriever:
             vector_store_service.delete(self.collection_name, [chunk_id])
             return True
         except Exception as e:
-            print(f"[knowledge_retriever] delete_knowledge failed: {e}")
+            logger.warning(f"[knowledge_retriever] delete_knowledge failed: {e}")
             return False
 
     async def update_knowledge(self, chunk_id: str, new_text: str, new_metadata: Dict[str, Any]) -> bool:
@@ -132,7 +135,7 @@ class KnowledgeRetriever:
             )
             return True
         except Exception as e:
-            print(f"[knowledge_retriever] update_knowledge failed: {e}")
+            logger.warning(f"[knowledge_retriever] update_knowledge failed: {e}")
             return False
 
 

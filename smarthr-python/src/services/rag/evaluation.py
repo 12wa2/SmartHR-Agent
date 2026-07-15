@@ -1,5 +1,6 @@
 """RAG evaluation service with optional Ragas execution and local fallback."""
 
+import logging
 import asyncio
 import json
 import math
@@ -21,6 +22,8 @@ from src.services.rag.schemas import (
     RagEvaluationSampleResult,
     RagSearchRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 
 METRIC_KEYS = ["faithfulness", "answerRelevancy", "contextPrecision", "contextRecall"]
@@ -187,7 +190,7 @@ class RagEvaluationService:
         try:
             rows = json.loads(sample_path.read_text(encoding="utf-8"))
         except Exception as exc:
-            print(f"[rag_evaluation] load sample file failed: {exc}")
+            logger.warning(f"[rag_evaluation] load sample file failed: {exc}")
             return []
 
         samples = []

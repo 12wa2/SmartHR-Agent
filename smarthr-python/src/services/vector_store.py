@@ -2,10 +2,13 @@
 向量存储服务 - Chroma DB 封装
 """
 
+import logging
 import chromadb
 from chromadb.config import Settings
 from typing import List, Dict, Any, Optional
 from src.config import settings
+logger = logging.getLogger(__name__)
+
 
 
 class VectorStoreService:
@@ -97,7 +100,7 @@ class VectorStoreService:
             collection.delete(ids=ids)
         except Exception as e:
             # 集合不存在或 ID 不存在时静默忽略
-            print(f"[vector_store] delete error: {e}")
+            logger.warning(f"[vector_store] delete error: {e}")
 
     def delete_where(self, collection_name: str, filters: Dict[str, Any]):
         """按 metadata 条件删除集合中的文档。"""
@@ -105,7 +108,7 @@ class VectorStoreService:
             collection = self.client.get_collection(collection_name)
             collection.delete(where=filters)
         except Exception as e:
-            print(f"[vector_store] delete_where error: {e}")
+            logger.warning(f"[vector_store] delete_where error: {e}")
 
     def update(
         self,
@@ -131,6 +134,18 @@ class VectorStoreService:
     def list_collections(self) -> List[str]:
         """列出所有集合"""
         return [col.name for col in self.client.list_collections()]
+
+    def get_by_metadata(self, collection_name: str, filters: Dict[str, Any], limit: int = 1) -> List[Dict[str, Any]]:
+        """按 metadata 条件查询文档（用于内容去重等）。"""
+        try:
+            collection = self.client.get_collection(collection_name)
+            result = collection.get(where=filters, limit=limit, include=["metadatas"])
+            return [
+                {"id": rid, "metadata": meta}
+                for rid, meta in zip(result.get("ids", []), result.get("metadatas", []))
+            ]
+        except Exception:
+            return []
 
     def get_all(self, collection_name: str, limit: int = 10000) -> List[Dict[str, Any]]:
         """Retrieve all documents with metadata from a collection."""

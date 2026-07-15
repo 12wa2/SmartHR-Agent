@@ -7,6 +7,7 @@ Knowledge base API + AI logic.
 - File validation: extension whitelist + magic number
 """
 
+import logging
 import json
 import os
 import tempfile
@@ -25,6 +26,8 @@ from src.response import UnifiedError, success
 from src.services.document_processor import document_processor
 from src.services.knowledge_retriever import knowledge_retriever
 from src.services.redis_service import redis_service
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter(tags=["Knowledge"])
 
@@ -125,14 +128,14 @@ async def upload_document(
         chunks = len(chunk_ids)
     except Exception as e:
         indexed_status = "FAILED"
-        print(f"[knowledge] process error: {e}")
+        logger.warning(f"[knowledge] process error: {e}")
 
     if text:
         preview_key = f"doc_preview:{company_id}:{document_id}"
         try:
             redis_service.set(preview_key, {"content": text[:10000], "filename": filename}, expire=None)
         except Exception as e:
-            print(f"[knowledge] preview save error: {e}")
+            logger.warning(f"[knowledge] preview save error: {e}")
 
     doc = KnowledgeDocument(
         document_id=document_id,
@@ -223,7 +226,7 @@ async def delete_document(
             from src.services.vector_store import vector_store_service
             vector_store_service.delete("knowledge_base", chunk_ids)
         except Exception as e:
-            print(f"[knowledge] vector delete failed: {e}")
+            logger.warning(f"[knowledge] vector delete failed: {e}")
 
     company_id = str(doc.company_id) if doc.company_id else "default"
     redis_service.delete(f"doc:{company_id}:{doc.document_id}")

@@ -9,6 +9,7 @@ Flow:
   5. HR views report (existing /api/interview/sessions/{id}/report)
 """
 
+import logging
 import json
 import secrets
 import uuid
@@ -37,6 +38,8 @@ from src.api.interview import (
     _mark_session_completed,
     _build_job_text,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Candidate Interview"])
 
@@ -146,12 +149,12 @@ async def create_invitation(
     try:
         await interview_state_manager.save_state(session_id, initial_state)
     except Exception as e:
-        print(f"[candidate] save initial state failed: {e}")
+        logger.warning(f"[candidate] save initial state failed: {e}")
 
     try:
         final_state = await _run_interview_graph(initial_state)
     except Exception as e:
-        print(f"[candidate] LangGraph opening generation failed: {e}")
+        logger.warning(f"[candidate] LangGraph opening generation failed: {e}")
         raise UnifiedError(f"面试初始化失败: {e}", code=500)
 
     first_question = final_state.get("current_question") or {}
@@ -173,7 +176,7 @@ async def create_invitation(
         db.add(db_session)
         await db.flush()
     except Exception as e:
-        print(f"[candidate] save session to MySQL failed: {e}")
+        logger.warning(f"[candidate] save session to MySQL failed: {e}")
 
     # Generate invitation token
     token = secrets.token_urlsafe(32)
@@ -316,7 +319,7 @@ async def candidate_send_message(
         history = await interview_state_manager.get_history(session_id)
         state["messages"] = history
     except Exception as e:
-        print(f"[candidate] append_message failed: {e}")
+        logger.warning(f"[candidate] append_message failed: {e}")
 
     questions_asked = int(state.get("questions_asked", 0) or 0)
     job_description = state.get("extracted_info", {}).get("job_description", "")
@@ -339,7 +342,7 @@ async def candidate_send_message(
             },
         )
     except Exception as e:
-        print(f"[candidate] index interview turn failed: {e}")
+        logger.warning(f"[candidate] index interview turn failed: {e}")
 
     # Retrieve evidence for next question
     basis_evidence: List[Dict[str, Any]] = []
@@ -369,7 +372,7 @@ async def candidate_send_message(
         ]
         evidence_trace_id = search_response.traceId
     except Exception as e:
-        print(f"[candidate] evidence search failed: {e}")
+        logger.warning(f"[candidate] evidence search failed: {e}")
 
     # Run graph
     state["graph_action"] = "message"
@@ -384,7 +387,7 @@ async def candidate_send_message(
     try:
         result = await _run_interview_graph(state)
     except Exception as e:
-        print(f"[candidate] LangGraph processing failed: {e}")
+        logger.warning(f"[candidate] LangGraph processing failed: {e}")
         raise UnifiedError(f"AI 处理失败: {e}", code=500)
 
     result["messages"] = await interview_state_manager.get_history(session_id)
@@ -431,7 +434,7 @@ async def candidate_end_interview(
         state["skill_scores"] = await interview_state_manager.get_skill_scores(session_id)
         state["behavior_scores"] = await interview_state_manager.get_behavior_scores(session_id)
     except Exception as e:
-        print(f"[candidate] sync state before report failed: {e}")
+        logger.warning(f"[candidate] sync state before report failed: {e}")
 
     state["graph_action"] = "end"
     state["is_complete"] = True
@@ -439,7 +442,7 @@ async def candidate_end_interview(
     try:
         result = await _run_interview_graph(state)
     except Exception as e:
-        print(f"[candidate] LangGraph report generation failed: {e}")
+        logger.warning(f"[candidate] LangGraph report generation failed: {e}")
         raise UnifiedError(f"报告生成失败: {e}", code=500)
 
     await interview_state_manager.save_state(session_id, result)
@@ -467,7 +470,7 @@ async def candidate_end_interview(
             db_session.status = "COMPLETED"
             await db.flush()
     except Exception as e:
-        print(f"[candidate] save report to MySQL failed: {e}")
+        logger.warning(f"[candidate] save report to MySQL failed: {e}")
 
     try:
         _resume_id = state.get("resume_id", "")
@@ -479,7 +482,7 @@ async def candidate_end_interview(
             report_data=report_data,
         )
     except Exception as e:
-        print(f"[candidate] save candidate profile failed: {e}")
+        logger.warning(f"[candidate] save candidate profile failed: {e}")
 
     invitation.status = "COMPLETED"
     await db.flush()

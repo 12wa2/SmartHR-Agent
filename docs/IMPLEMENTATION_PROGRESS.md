@@ -449,3 +449,50 @@ RAGAS 评估显示 faithfulness 仅 23.0%、hitRate 仅 35%，疑似检索质量
 - 负样本（4 个）hitRate 保持 0%，未产生虚假匹配。
 - faithfulness RAGAS 23%->55%，召回正确文档后预写答案获上下文有效支持。
 - 提升来自三项协同：分块粒度调优 + 评估数据修正 + 索引去重。
+
+
+---
+
+## 工程化改进（按优先级落地）
+
+针对项目实际痛点补齐的 5 项工程化能力，全部已通过测试（13/13）。
+
+### 1. 索引去重（content hash 去重）
+
+- [x] `pipeline.py` 索引前计算 chunk 内容 MD5（`content_hash`），写入 metadata；先查 Chroma 是否已存在相同 hash，命中则复用已有 `sourceId`（原地更新而非重复入库）。
+- [x] `vector_store.py` 新增 `get_by_metadata(collection, filters, limit)`，支持按 metadata 精确查询。
+- [x] 解决重复上传同一文档导致 chunk 翻倍、检索噪声增大的问题，知识库体积与召回质量双提升。
+
+### 2. LLM Token 用量追踪
+
+- [x] 新增 `src/logging_config.py`：结构化日志基础，`ContextFilter` 注入 `session_id`/`agent_name`，`setup_logging()` 统一配置，`set_session_context()` 设置请求级上下文。
+- [x] `llm_service.py` 新增 `_log_token_usage(response, provider)`，从 `AIMessage.usage_metadata` 提取 token 用量并记录；`chat()`（同步）与 `achat()`（异步）均接入。
+- [x] `main.py` 在 FastAPI app 创建前调用 `setup_logging()`，所有 LLM 调用可追踪 token 消耗与成本。
+
+### 3. 检索失败告警
+
+- [x] `pipeline.py` `search()` 中向量+关键词检索合并后若 `merged` 为空，记录 WARNING（含 collection、query、候选数），并置 `retrieval_warning="no_results"`。
+- [x] `schemas.py` `RagSearchResponse` 新增 `retrievalWarning` 字段，`retrievalScores` 同步带告警标记，调用方/Agent 可感知检索失败。
+- [x] 知识库缺失或检索全空时不再静默返回空结果，便于排查与兜底。
+
+### 4. 结构化日志（session_id 链路追踪）
+
+- [x] 全量替换 18 个文件、59 处 `print()` 为 `logger.info()`/`logger.warning()`，统一接入结构化日志（带 `session_id`、`agent_name` 上下文）。
+- [x] `interview_graph.py` 5 个节点（route/main/skill/behavior/report）入口调用 `set_session_context(session_id, agent)`，每次 Agent 执行的日志可按会话串联。
+- [x] 日志格式：`时间 LEVEL [sid=会话 agent=智能体] 模块: 消息`，面试全链路可追溯。
+
+### 5. 面试状态检查点（MySQL 兜底恢复）
+
+- [x] 新增 `InterviewStateCheckpoint` 模型（`interview_state_checkpoints` 表），`main.py` 启动时 `CREATE TABLE IF NOT EXISTS` 自动建表。
+- [x] `interview_state_manager.py` 新增 `save_checkpoint`/`load_checkpoint`：`save_state` 双写（Redis + MySQL 快照），`load_state` 在 Redis 未命中时回退 MySQL 检查点并回写 Redis。
+- [x] 快照含完整状态（messages/scores/current_question/questions_asked 等），Redis 重启或 TTL 过期后可断点续面，检查点写入失败不影响主流程（best-effort）。
+
+### 改进小结
+
+| 改进 | 解决的痛点 | 涉及文件 |
+| --- | --- | --- |
+| 索引去重 | 重复入库导致 chunk 翻倍、召回噪声 | pipeline.py、vector_store.py |
+| Token 追踪 | LLM 成本不可观测 | logging_config.py、llm_service.py、main.py |
+| 检索失败告警 | 检索空结果静默、难排查 | pipeline.py、schemas.py |
+| 结构化日志 | print 散落、无链路追踪 | 18 个源文件、interview_graph.py |
+| 状态检查点 | Redis 丢失即丢面试进度 | models.py、interview_state_manager.py、main.py |

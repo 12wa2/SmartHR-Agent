@@ -2,8 +2,11 @@
 RAG 匹配器 - 对简历和岗位进行向量化和语义匹配
 """
 
+import logging
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
+logger = logging.getLogger(__name__)
+
 
 
 class MatchResult(BaseModel):
@@ -122,7 +125,7 @@ class RAGMatcher:
             if cached and isinstance(cached, dict) and "score" in cached:
                 return MatchResult(**cached)
         except Exception as e:
-            print(f"[rag_matcher] cache read failed: {e}")
+            logger.warning(f"[rag_matcher] cache read failed: {e}")
 
         # 岗位技能优先来自 jobs.skills，描述文本只作为“技能：...”字段兜底。
         job_keywords = self._extract_job_skills(job_text=job_text, job_skills=job_skills)
@@ -165,7 +168,7 @@ class RAGMatcher:
                     resume_brief=resume_brief
                 )
             except Exception as e:
-                print(f"[rag_matcher] LLM match details failed: {e}")
+                logger.warning(f"[rag_matcher] LLM match details failed: {e}")
 
         if not matching_points and matched_skills:
             matching_points = [
@@ -196,7 +199,7 @@ class RAGMatcher:
             rank_scores = search_response.rankScores
             trace_id = search_response.traceId
         except Exception as e:
-            print(f"[rag_matcher] evidence retrieval failed: {e}")
+            logger.warning(f"[rag_matcher] evidence retrieval failed: {e}")
 
         result = MatchResult(
             resume_id=resume_id or "unknown",
@@ -217,7 +220,7 @@ class RAGMatcher:
         try:
             redis_service.set(cache_key, result.model_dump(), expire=86400)
         except Exception as e:
-            print(f"[rag_matcher] cache write failed: {e}")
+            logger.warning(f"[rag_matcher] cache write failed: {e}")
 
         return result
 

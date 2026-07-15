@@ -8,6 +8,7 @@
   4. 为 HR 提供 REST 可查的候选人面试历史
 """
 
+import logging
 import json
 from collections import Counter
 from decimal import Decimal
@@ -19,6 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.db.database import async_session_factory
 from src.db.models import CandidateProfile
 from src.services.context_manager import context_manager
+logger = logging.getLogger(__name__)
+
 
 
 class CandidateProfileService:
@@ -63,7 +66,7 @@ class CandidateProfileService:
                 db.add(profile)
                 await db.commit()
         except Exception as exc:
-            print(f"[candidate_profile] MySQL save failed: {exc}")
+            logger.warning(f"[candidate_profile] MySQL save failed: {exc}")
 
         # 2) Redis 缓存更新
         try:
@@ -76,7 +79,7 @@ class CandidateProfileService:
                 "last_updated": __import__("datetime").datetime.utcnow().isoformat(),
             })
         except Exception as exc:
-            print(f"[candidate_profile] Redis cache update failed: {exc}")
+            logger.warning(f"[candidate_profile] Redis cache update failed: {exc}")
 
     def _build_record(
         self, session_id: str, job_id: str, job_title: str, report_data: Dict[str, Any]
@@ -130,7 +133,7 @@ class CandidateProfileService:
                     })
                 return interviews
         except Exception as exc:
-            print(f"[candidate_profile] MySQL load failed: {exc}")
+            logger.warning(f"[candidate_profile] MySQL load failed: {exc}")
             return []
 
     def _row_to_dict(self, row: CandidateProfile) -> Dict[str, Any]:

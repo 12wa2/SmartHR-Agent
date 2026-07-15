@@ -8,8 +8,13 @@ import json
 import asyncio
 from typing import Optional, Dict, Any, List, Callable
 from langchain_openai import ChatOpenAI
+import logging
+
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from src.config import settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class LLMService:
@@ -18,6 +23,30 @@ class LLMService:
     def __init__(self):
         self.provider = settings.llm_provider
         self._clients: dict = {}
+
+    def _log_token_usage(self, response, provider: str = "") -> None:
+        """Extract and log token usage from LLM response."""
+        try:
+            usage = getattr(response, "usage_metadata", None)
+            if not usage:
+                meta = getattr(response, "response_metadata", {}) or {}
+                tu = meta.get("token_usage", {})
+                usage = {
+                    "input_tokens": tu.get("prompt_tokens", 0),
+                    "output_tokens": tu.get("completion_tokens", 0),
+                    "total_tokens": tu.get("total_tokens", 0),
+                }
+            total = usage.get("total_tokens", 0) if usage else 0
+            if total:
+                logger.info(
+                    "token_usage provider=%s input=%s output=%s total=%s",
+                    provider or self.provider,
+                    usage.get("input_tokens", 0),
+                    usage.get("output_tokens", 0),
+                    total,
+                )
+        except Exception:
+            pass
 
     def _get_client(self, timeout: Optional[int] = None):
         """根据提供商获取或创建 LLM 客户端。
@@ -95,6 +124,7 @@ class LLMService:
                 system=system_content if system_content else None,
                 messages=human_messages
             )
+            self._log_token_usage(response, "anthropic")
             return response.content[0].text
 
         # LangChain ChatOpenAI 路径
@@ -109,6 +139,7 @@ class LLMService:
                 langchain_messages.append(HumanMessage(content=str(msg)))
 
         response = client.invoke(langchain_messages)
+        self._log_token_usage(response)
         return response.content
 
     def generate(self, prompt: str, system_prompt: Optional[str] = None, timeout: Optional[int] = None) -> str:
@@ -196,6 +227,7 @@ class LLMService:
                 langchain_messages.append(HumanMessage(content=str(msg)))
 
         response = await client.ainvoke(langchain_messages)
+        self._log_token_usage(response)
         return response.content
 
     async def agenerate(self, prompt: str, system_prompt: Optional[str] = None, timeout: Optional[int] = None) -> str:

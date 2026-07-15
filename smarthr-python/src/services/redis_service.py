@@ -3,11 +3,14 @@ Redis 服务 - 会话内存和缓存
 带内存降级的容错设计
 """
 
+import logging
 import redis
 import json
 from typing import Any, Optional, Dict
 from src.config import settings
 from threading import Lock
+logger = logging.getLogger(__name__)
+
 
 
 class InMemoryFallback:
@@ -151,7 +154,7 @@ class RedisService:
             self.client.ping()
             self._use_fallback = False
         except redis.ConnectionError as e:
-            print(f"[redis] Redis 连接失败，使用内存降级: {e}")
+            logger.warning(f"[redis] Redis 连接失败，使用内存降级: {e}")
             self._use_fallback = True
             self.client = self._fallback
 

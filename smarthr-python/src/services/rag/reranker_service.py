@@ -6,10 +6,13 @@ Supports any Cohere/Jina-compatible rerank API. When RERANK_PROVIDER is
 falls back to the original hybrid fusion scores.
 """
 
+import logging
 import httpx
 from typing import Any, Dict, List, Optional
 
 from src.config import settings
+logger = logging.getLogger(__name__)
+
 
 
 class RerankerService:
@@ -90,7 +93,7 @@ class RerankerService:
                 for r in results
             ]
         except Exception as exc:
-            print(f"[reranker] rerank API failed, falling back to hybrid scores: {exc}")
+            logger.warning(f"[reranker] rerank API failed, falling back to hybrid scores: {exc}")
             return None
 
     @staticmethod

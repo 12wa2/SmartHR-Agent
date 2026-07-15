@@ -2,9 +2,12 @@
 行为分析智能体 - 分析软技能、逻辑思维和文化契合度
 """
 
+import logging
 from typing import Dict, Any
 from src.services.llm_service import llm_service
 from src.services.knowledge_retriever import knowledge_retriever
+logger = logging.getLogger(__name__)
+
 
 
 class BehaviorAnalyzerAgent:
@@ -29,7 +32,7 @@ class BehaviorAnalyzerAgent:
                     company_id=str(company_id)
                 )
             except Exception as e:
-                print(f"警告: 获取知识上下文失败: {e}")
+                logger.warning(f"警告: 获取知识上下文失败: {e}")
 
         # 获取近期的消息进行分析
         recent_messages = messages[-5:] if len(messages) > 5 else messages

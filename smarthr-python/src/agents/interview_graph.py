@@ -1,5 +1,6 @@
 """LangGraph 面试编排：每次 HTTP 请求执行一个明确阶段。"""
 
+import logging
 import json
 import re
 from typing import Any, Dict, List, Optional, TypedDict
@@ -7,7 +8,10 @@ from typing import Any, Dict, List, Optional, TypedDict
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
 
+from src.logging_config import set_session_context
 from src.services.llm_service import llm_service
+logger = logging.getLogger(__name__)
+
 
 
 class InterviewState(TypedDict, total=False):
@@ -67,6 +71,7 @@ def create_interview_graph():
 
 def _route_node(state: InterviewState) -> InterviewState:
     """标准化本次请求的图动作和评分阶段。"""
+    set_session_context(state.get("session_id", ""), "ROUTE")
     action = (state.get("graph_action") or "message").lower()
     state["graph_action"] = action
     state["turn_eval_type"] = _eval_type_for_questions(state.get("questions_asked", 0))
@@ -87,6 +92,7 @@ def _route_next_node(state: InterviewState) -> str:
 
 async def _main_interviewer_node(state: InterviewState) -> InterviewState:
     """生成首问或下一轮追问。"""
+    set_session_context(state.get("session_id", ""), "MAIN")
     action = (state.get("graph_action") or "message").lower()
     state["current_agent"] = "MAIN"
     state["status"] = "IN_PROGRESS"
@@ -104,6 +110,7 @@ async def _main_interviewer_node(state: InterviewState) -> InterviewState:
 
 async def _skill_evaluator_node(state: InterviewState) -> InterviewState:
     """更新技术维度评分。"""
+    set_session_context(state.get("session_id", ""), "SKILL")
     await _evaluate_answer_into_state(state, "TECHNICAL")
     state["current_agent"] = "SKILL"
     await _verify_with_tools(state)
@@ -112,6 +119,7 @@ async def _skill_evaluator_node(state: InterviewState) -> InterviewState:
 
 async def _behavior_analyzer_node(state: InterviewState) -> InterviewState:
     """更新行为或经验维度评分。"""
+    set_session_context(state.get("session_id", ""), "BEHAVIOR")
     eval_type = state.get("turn_eval_type") or "BEHAVIORAL"
     await _evaluate_answer_into_state(state, eval_type if eval_type != "TECHNICAL" else "BEHAVIORAL")
     state["current_agent"] = "BEHAVIOR"
@@ -120,6 +128,7 @@ async def _behavior_analyzer_node(state: InterviewState) -> InterviewState:
 
 async def _report_generator_node(state: InterviewState) -> InterviewState:
     """生成最终面试报告。"""
+    set_session_context(state.get("session_id", ""), "REPORT")
     from src.agents.report_generator import ReportGeneratorAgent
 
     agent = ReportGeneratorAgent()
@@ -144,7 +153,7 @@ async def _generate_opening_question(state: InterviewState) -> InterviewState:
     try:
         opening = await llm_service.agenerate(prompt, "你是一位专业的面试官。")
     except Exception as exc:
-        print(f"[interview_graph] opening generation failed: {exc}")
+        logger.warning(f"[interview_graph] opening generation failed: {exc}")
         opening = ""
 
     state["current_question"] = {
@@ -191,7 +200,7 @@ async def _generate_next_question(state: InterviewState) -> InterviewState:
     try:
         question_text = await llm_service.agenerate(prompt, "你是一位资深面试官。")
     except Exception as exc:
-        print(f"[interview_graph] next question generation failed: {exc}")
+        logger.warning(f"[interview_graph] next question generation failed: {exc}")
         question_text = ""
 
     if not question_text or not question_text.strip():
@@ -236,7 +245,7 @@ async def _verify_with_tools(state: InterviewState) -> None:
         result = await agent.verify_claims_with_tools(candidate_message, company_id)
         state["tool_verification"] = result
     except Exception as exc:
-        print(f"[interview_graph] tool verification failed: {exc}")
+        logger.warning(f"[interview_graph] tool verification failed: {exc}")
 
 
 async def _evaluate_answer_into_state(state: InterviewState, eval_type: str) -> None:
@@ -278,7 +287,7 @@ async def _evaluate_answer_into_state(state: InterviewState, eval_type: str) -> 
         parsed = _parse_eval_result(result)
         score = int(parsed.get("score")) if parsed and "score" in parsed else None
     except Exception as exc:
-        print(f"[interview_graph] answer evaluation failed: {exc}")
+        logger.warning(f"[interview_graph] answer evaluation failed: {exc}")
         score = None
         parsed = {}
 

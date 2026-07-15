@@ -182,3 +182,15 @@ class CandidateProfile(Base):
     strengths: Mapped[Optional[str]] = mapped_column(Text)
     concerns: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now())
+
+
+class InterviewStateCheckpoint(Base):
+    __tablename__ = "interview_state_checkpoints"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    state_snapshot: Mapped[Optional[str]] = mapped_column(Text)
+    current_agent: Mapped[Optional[str]] = mapped_column(String(50))
+    questions_asked: Mapped[Optional[int]] = mapped_column(Integer, default=0)
+    status: Mapped[Optional[str]] = mapped_column(String(50))
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())

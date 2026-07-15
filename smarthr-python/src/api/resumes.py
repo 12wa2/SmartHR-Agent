@@ -9,6 +9,7 @@ Key behaviors:
 - DB persistence of parsed data, match scores, status transitions
 """
 
+import logging
 import json
 import os
 import uuid
@@ -24,6 +25,8 @@ from src.auth.dependencies import CurrentUser, require_role
 from src.db.database import get_db
 from src.db.models import Job, Resume
 from src.response import UnifiedError, success
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter(prefix="/api/resumes", tags=["Resume"])
 
@@ -140,7 +143,7 @@ async def upload_resume(
             email = parsed.get("email")
             phone = parsed.get("phone")
     except Exception as e:
-        print(f"[ResumeController] AI parse failed, saving raw file only: {e}")
+        logger.warning(f"[ResumeController] AI parse failed, saving raw file only: {e}")
 
     resume = Resume(
         file_path=file_path,

@@ -9,9 +9,12 @@ vocabulary than the knowledge base documents.
 Disabled by default (QUERY_REWRITE_ENABLED=false) to avoid extra LLM latency.
 """
 
+import logging
 from typing import List
 
 from src.config import settings
+logger = logging.getLogger(__name__)
+
 
 
 class QueryRewriter:
@@ -56,7 +59,7 @@ class QueryRewriter:
             ]
             return lines[:n]
         except Exception as exc:
-            print(f"[query_rewriter] LLM rewrite failed, using original query only: {exc}")
+            logger.warning(f"[query_rewriter] LLM rewrite failed, using original query only: {exc}")
             return []
 
 
