@@ -59,7 +59,7 @@
     "answer": "标准问题是请说明一个企业知识库 RAG 系统从文档上传到回答生成的完整链路。",
     "groundTruth": "请说明企业知识库 RAG 系统从文档上传到回答生成的完整链路",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+      "eval-question-bank-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -70,7 +70,7 @@
     "answer": "固定窗口切分会破坏语义完整性，导致跨段信息丢失，应使用结构化切分结合 metadata 标注。",
     "groundTruth": "固定窗口破坏语义完整性，应结构化切分+metadata",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+      "eval-question-bank-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -81,7 +81,7 @@
     "answer": "通过 sourceType、sourceId、companyId 等 metadata 过滤，确保检索时只返回当前会话相关的证据。",
     "groundTruth": "通过 sourceType、sourceId、companyId metadata 过滤",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+      "eval-question-bank-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -92,7 +92,7 @@
     "answer": "追问包括如何处理模型输出格式不稳定、如何评估 Prompt 改进效果、如何避免模型幻觉等。",
     "groundTruth": "输出格式不稳定、评估改进效果、避免幻觉",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d"
+      "eval-question-bank-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -103,7 +103,7 @@
     "answer": "所有评分必须基于证据，有效证据包括岗位要求、简历内容、知识库规范和面试记录，不得基于主观印象或与岗位无关的信息。",
     "groundTruth": "基于证据，不得基于主观印象或年龄婚育等无关信息",
     "expectedSourceIds": [
-      "402bed56-0578-4173-b8df-1f5518b3453d"
+      "eval-scoring-guide-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -114,7 +114,7 @@
     "answer": "能力评分包含技术匹配度、项目真实性、RAG 理解深度、工程落地能力和沟通与复盘能力五个维度。",
     "groundTruth": "技术匹配度、项目真实性、RAG理解深度、工程落地能力、沟通复盘能力",
     "expectedSourceIds": [
-      "402bed56-0578-4173-b8df-1f5518b3453d"
+      "eval-scoring-guide-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -125,7 +125,7 @@
     "answer": "录用建议只能使用建议推进、谨慎推进、暂不建议三类结论，每个结论必须包含依据，证据不足时应输出证据不足建议补充追问。",
     "groundTruth": "建议推进、谨慎推进、暂不建议，必须附依据",
     "expectedSourceIds": [
-      "402bed56-0578-4173-b8df-1f5518b3453d"
+      "eval-scoring-guide-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -136,8 +136,8 @@
     "answer": "5 分回答必须完整说明文档解析、结构化切分、metadata、embedding、BM25、混合检索、轻量排序、evidence 输出和无证据约束。",
     "groundTruth": "完整说明解析、切分、metadata、embedding、BM25、混合检索、排序、evidence、无证据约束",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d",
-      "402bed56-0578-4173-b8df-1f5518b3453d"
+      "eval-question-bank-001",
+      "eval-scoring-guide-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -148,8 +148,8 @@
     "answer": "5 分包含角色定义、任务边界、输出 JSON schema、证据引用、few-shot 示例和评测集验证；3 分缺少证据约束；1 分只有修改提示词多试几次。",
     "groundTruth": "5分:角色+任务+schema+证据+few-shot+评测, 3分缺证据约束, 1分只改提示词",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d",
-      "402bed56-0578-4173-b8df-1f5518b3453d"
+      "eval-question-bank-001",
+      "eval-scoring-guide-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -161,7 +161,7 @@
     "groundTruth": "建议回溯到岗位要求、简历、知识库、面试记录，评分和风险点附 evidence",
     "expectedSourceIds": [
       "eval-hr-flow-001",
-      "402bed56-0578-4173-b8df-1f5518b3453d"
+      "eval-scoring-guide-001"
     ],
     "sourceTypes": [
       "knowledge"
@@ -172,7 +172,7 @@
     "answer": "通过 evidence 字段回溯 sourceType、sourceId、chunkId、score 和 highlight，验证检索结果是否真正支持答案，无证据不生成结论。",
     "groundTruth": "通过 evidence 回溯 sourceType/sourceId/chunkId/score，无证据不生成结论",
     "expectedSourceIds": [
-      "23a7face-9ed8-4dab-bcf6-8a364632a24d",
+      "eval-question-bank-001",
       "eval-hr-flow-001"
     ],
     "sourceTypes": [

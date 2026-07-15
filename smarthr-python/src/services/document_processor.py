@@ -5,6 +5,7 @@
 import io
 from typing import List, Dict, Any, Optional
 
+from src.config import settings
 from src.services.rag.chunker import semantic_chunk_text
 
 
@@ -12,8 +13,8 @@ class DocumentProcessor:
     """处理文档：提取文本、分块、向量化到知识库"""
 
     def __init__(self):
-        self.chunk_size = 500
-        self.chunk_overlap = 50
+        self.chunk_size = settings.rag_chunk_size
+        self.chunk_overlap = settings.rag_chunk_overlap
 
     async def process_document(self, file_path: str, metadata: Dict[str, Any]) -> List[str]:
         """

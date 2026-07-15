@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-3-sonnet-20240229")
 
+    # LLM 调用超时与重试（交互式调用默认 20s 快速降级；报告生成等非交互调用传更长超时）
+    llm_request_timeout: int = int(os.getenv("LLM_REQUEST_TIMEOUT", "20"))
+    llm_max_retries: int = int(os.getenv("LLM_MAX_RETRIES", "1"))
+
     # Embedding / rerank 配置。生产演示必须使用本地 BGE，mock 仅允许开发模式显式启用。
     embedding_provider: str = os.getenv("EMBEDDING_PROVIDER", "mock")
     embedding_api_key: str = os.getenv("EMBEDDING_API_KEY", "")
@@ -82,6 +86,12 @@ class Settings(BaseSettings):
     chroma_host: str = os.getenv("CHROMA_HOST", "localhost")
     chroma_port: int = int(os.getenv("CHROMA_PORT", "8000"))
     chroma_persist_directory: str = os.getenv("CHROMA_PERSIST_DIR", "./chroma_data")
+
+    # RAG 分块配置（字符级，结构感知切分）
+    rag_chunk_size: int = int(os.getenv("RAG_CHUNK_SIZE", "1000"))
+    rag_chunk_overlap: int = int(os.getenv("RAG_CHUNK_OVERLAP", "100"))
+    rag_max_chunks_per_source: int = int(os.getenv("RAG_MAX_CHUNKS_PER_SOURCE", "3"))
+    ragas_generate_answers: bool = env_bool("RAGAS_GENERATE_ANSWERS", True)
 
     # Redis 配置
     redis_host: str = os.getenv("REDIS_HOST", "localhost")

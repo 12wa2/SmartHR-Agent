@@ -5,6 +5,8 @@ import time
 import uuid
 from typing import Any, Dict, List
 
+from src.config import settings
+
 from src.services.rag.bm25_store import bm25_store
 from src.services.rag.embedding_service import embedding_service
 from src.services.rag.query_rewriter import query_rewriter
@@ -112,17 +114,18 @@ class RagPipeline:
                         source.rerankScore = round(item["score"], 4)
                         source.score = round(item["score"], 4)
                         reranked.append(source)
-                sources = reranked[: request.topK]
+                sources = self._diversify_by_source(reranked, request.topK, settings.rag_max_chunks_per_source)
             else:
-                sources = merged[: request.topK]
+                sources = self._diversify_by_source(merged, request.topK, settings.rag_max_chunks_per_source)
         else:
-            sources = merged[: request.topK]
+            sources = self._diversify_by_source(merged, request.topK, settings.rag_max_chunks_per_source)
 
         retrieval_scores = {
             "vectorCandidates": len(vector_results),
             "keywordCandidates": len(keyword_results),
             "returned": len(sources),
             "reranked": rerank_used,
+            "diversified": settings.rag_max_chunks_per_source > 0,
             "queryRewritten": len(rewritten),
             "latencyMs": round((time.time() - started) * 1000, 2),
             "collection": request.collection,
@@ -305,5 +308,31 @@ class RagPipeline:
         sources.sort(key=lambda source: source.score, reverse=True)
         return sources
 
+
+
+    def _diversify_by_source(
+        self,
+        sources: List[RagSource],
+        top_k: int,
+        max_per_source: int,
+    ) -> List[RagSource]:
+        """Limit chunks per source document so topK spans multiple documents.
+
+        Greedily walks the score-sorted list and caps each sourceId at
+        ``max_per_source`` chunks, improving result diversity. Set
+        ``max_per_source <= 0`` to disable.
+        """
+        if max_per_source <= 0 or not sources:
+            return sources[:top_k]
+        result: List[RagSource] = []
+        source_counts: Dict[str, int] = {}
+        for source in sources:
+            sid = source.sourceId or source.chunkId
+            if source_counts.get(sid, 0) < max_per_source:
+                result.append(source)
+                source_counts[sid] = source_counts.get(sid, 0) + 1
+            if len(result) >= top_k:
+                break
+        return result[:top_k]
 
 rag_pipeline = RagPipeline()

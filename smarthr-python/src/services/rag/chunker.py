@@ -12,8 +12,8 @@ SENTENCE_PATTERN = re.compile(r"[^。！？!?；;\n]+[。！？!?；;]?")
 def semantic_chunk_text(
     text: str,
     *,
-    chunk_size: int = 500,
-    overlap: int = 50,
+    chunk_size: int = 1000,
+    overlap: int = 100,
 ) -> List[str]:
     """Split text by structure first, then sentence, with fixed-window fallback."""
     normalized = _normalize_text(text)

@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 
+from src.config import settings
 from src.services.rag.chunker import semantic_chunk_text
 from src.services.rag.pipeline import rag_pipeline
 from src.services.rag.schemas import RagIndexRequest, RagSearchRequest, RagSearchResponse
@@ -13,7 +14,9 @@ class RagEvidenceService:
     def __init__(self):
         self.collection = "knowledge_base"
 
-    def chunk_text(self, text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]:
+    def chunk_text(self, text: str, chunk_size: Optional[int] = None, overlap: Optional[int] = None) -> List[str]:
+        chunk_size = chunk_size or settings.rag_chunk_size
+        overlap = overlap or settings.rag_chunk_overlap
         return semantic_chunk_text(text, chunk_size=chunk_size, overlap=overlap)
 
     async def index_text(

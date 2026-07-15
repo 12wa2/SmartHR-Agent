@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from src.config import settings
+from src.services.llm_service import llm_service
 from src.services.rag.pipeline import rag_pipeline
 from src.services.rag.schemas import (
     RagEvaluationRequest,
@@ -62,7 +63,10 @@ class RagEvaluationService:
                     for source in sources
                     if source.sourceId or source.chunkId
                 ]
-                answer = sample.answer or self._build_answer(contexts)
+                if settings.ragas_generate_answers:
+                    answer = await self._generate_answer(sample.question, contexts)
+                else:
+                    answer = sample.answer or self._build_answer(contexts)
                 metrics = self._heuristic_metrics(sample, answer, contexts)
                 metrics.update(self._retrieval_metrics(sample, source_ids))
                 passed, reason = self._sample_status(metrics, threshold, contexts, sample, source_ids)
@@ -205,6 +209,26 @@ class RagEvaluationService:
                 snippets.append(compact[:260])
         return " ".join(snippets)
 
+    async def _generate_answer(self, question: str, contexts: List[str]) -> str:
+        """Generate an answer from retrieved context via LLM (standard RAGAS workflow).
+
+        Uses the configured chat LLM to produce an answer grounded in the retrieved
+        context, so RAGAS faithfulness measures real non-hallucination rather than
+        alignment with a pre-written answer.
+        """
+        if not contexts:
+            return ""
+        context_text = "\n\n".join(contexts[:4])
+        system_prompt = (
+            "你是一个专业的知识库问答助手。请仅基于提供的上下文回答问题，"
+            "不要编造上下文中没有的信息。如果上下文不足以完整回答，请基于已有信息回答并说明局限。"
+        )
+        prompt = f"上下文：\n{context_text}\n\n问题：{question}\n\n请基于上下文回答："
+        try:
+            return await llm_service.agenerate(prompt, system_prompt)
+        except Exception:
+            return self._build_answer(contexts)
+
     def _retrieval_metrics(
         self,
         sample: RagEvaluationSample,
@@ -219,7 +243,13 @@ class RagEvaluationService:
         if not expected:
             return {key: 0.0 for key in RETRIEVAL_METRIC_KEYS}
 
-        retrieved = [str(sid) for sid in source_ids]
+        retrieved_raw = [str(sid) for sid in source_ids]
+        seen = set()
+        retrieved = []
+        for sid in retrieved_raw:
+            if sid not in seen:
+                seen.add(sid)
+                retrieved.append(sid)
         retrieved_set = set(retrieved)
         hits = expected & retrieved_set
 

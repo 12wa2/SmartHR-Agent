@@ -107,7 +107,7 @@ class ReportGeneratorAgent:
 
 返回严格 JSON 格式，不要有其他任何文字。"""
 
-        result = await self.llm.agenerate(prompt, system_prompt="你是一个专业的面试报告撰写专家。")
+        result = await self.llm.agenerate(prompt, system_prompt="你是一个专业的面试报告撰写专家。", timeout=90)
 
         # 解析并结构化报告
         report = self._parse_report(result)

@@ -17,53 +17,60 @@ class LLMService:
 
     def __init__(self):
         self.provider = settings.llm_provider
-        self._client = None
+        self._clients: dict = {}
 
-    def _get_client(self):
-        """根据提供商获取或创建 LLM 客户端"""
-        if self._client is not None:
-            return self._client
+    def _get_client(self, timeout: Optional[int] = None):
+        """根据提供商获取或创建 LLM 客户端。
+
+        timeout 为 None 时使用全局默认 LLM_REQUEST_TIMEOUT（交互式 20s 快速降级）。
+        不同 timeout 的客户端按缓存键隔离，避免反复创建。
+        """
+        use_timeout = timeout or settings.llm_request_timeout
+        cache_key = f"{self.provider}:{use_timeout}"
+        if cache_key in self._clients:
+            return self._clients[cache_key]
 
         if self.provider == "deepseek":
-            self._client = ChatOpenAI(
+            client = ChatOpenAI(
                 api_key=settings.deepseek_api_key,
                 base_url=settings.deepseek_base_url,
                 model=settings.deepseek_model,
                 temperature=0.7,
-                request_timeout=120,
-                max_retries=2
+                request_timeout=use_timeout,
+                max_retries=settings.llm_max_retries
             )
         elif self.provider == "openai":
-            self._client = ChatOpenAI(
+            client = ChatOpenAI(
                 api_key=settings.openai_api_key,
                 base_url=settings.openai_base_url,
                 model=settings.openai_model,
                 temperature=0.7,
-                request_timeout=120,
-                max_retries=2
+                request_timeout=use_timeout,
+                max_retries=settings.llm_max_retries
             )
         elif self.provider == "anthropic":
             try:
                 from anthropic import Anthropic
-                self._client = Anthropic(
+                client = Anthropic(
                     api_key=settings.anthropic_api_key,
                 )
             except ImportError:
                 raise ImportError("请安装 anthropic 包: pip install anthropic")
         else:
-            self._client = ChatOpenAI(
+            client = ChatOpenAI(
                 api_key=settings.deepseek_api_key,
                 base_url=settings.deepseek_base_url,
                 model=settings.deepseek_model,
                 temperature=0.7,
-                request_timeout=120,
-                max_retries=2
+                request_timeout=use_timeout,
+                max_retries=settings.llm_max_retries
             )
-        return self._client
+        self._clients[cache_key] = client
+        return client
 
-    def chat(self, messages: list, temperature: float = 0.7) -> str:
+    def chat(self, messages: list, temperature: float = 0.7, timeout: Optional[int] = None) -> str:
         """向 LLM 发送聊天请求（同步）"""
-        client = self._get_client()
+        client = self._get_client(timeout)
 
         if self.provider == "anthropic":
             # Anthropic 使用不同的消息格式
@@ -104,13 +111,13 @@ class LLMService:
         response = client.invoke(langchain_messages)
         return response.content
 
-    def generate(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+    def generate(self, prompt: str, system_prompt: Optional[str] = None, timeout: Optional[int] = None) -> str:
         """简单的生成方法（同步）"""
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
-        return self.chat(messages)
+        return self.chat(messages, timeout=timeout)
 
     def generate_with_tools(
         self,
@@ -118,14 +125,15 @@ class LLMService:
         system_prompt: Optional[str] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_executor: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
+        timeout: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Support tool-calling generation (sync). LLM autonomously decides
         whether to call tools; results are fed back before final reply.
         Does not affect existing generate / chat. Returns dict."""
-        client = self._get_client()
+        client = self._get_client(timeout)
 
         if self.provider == "anthropic" or not tools:
-            return {"content": self.generate(prompt, system_prompt), "tool_calls": []}
+            return {"content": self.generate(prompt, system_prompt, timeout=timeout), "tool_calls": []}
 
         messages = []
         if system_prompt:
@@ -170,9 +178,9 @@ class LLMService:
     # 异步方法 - 使用 ainvoke 释放线程池，支持高并发
     # ------------------------------------------------------------------
 
-    async def achat(self, messages: list, temperature: float = 0.7) -> str:
+    async def achat(self, messages: list, temperature: float = 0.7, timeout: Optional[int] = None) -> str:
         """向 LLM 发送异步聊天请求。"""
-        client = self._get_client()
+        client = self._get_client(timeout)
 
         if self.provider == "anthropic":
             return await asyncio.to_thread(self.chat, messages, temperature)
@@ -190,13 +198,13 @@ class LLMService:
         response = await client.ainvoke(langchain_messages)
         return response.content
 
-    async def agenerate(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+    async def agenerate(self, prompt: str, system_prompt: Optional[str] = None, timeout: Optional[int] = None) -> str:
         """异步生成方法。"""
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
-        return await self.achat(messages)
+        return await self.achat(messages, timeout=timeout)
 
     async def agenerate_with_tools(
         self,
@@ -204,12 +212,13 @@ class LLMService:
         system_prompt: Optional[str] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_executor: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
+        timeout: Optional[int] = None,
     ) -> Dict[str, Any]:
         """异步 tool-calling 生成。"""
-        client = self._get_client()
+        client = self._get_client(timeout)
 
         if self.provider == "anthropic" or not tools:
-            content = await self.agenerate(prompt, system_prompt)
+            content = await self.agenerate(prompt, system_prompt, timeout=timeout)
             return {"content": content, "tool_calls": []}
 
         messages = []
