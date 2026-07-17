@@ -1,167 +1,116 @@
-"""
-主面试官智能体 - 主导面试对话
+"""主面试官智能体 - 生成开场问题与基于上下文的追问。
+
+逻辑从 interview_graph.py 平移而来（_generate_opening_question / _generate_next_question），
+行为与原内联实现完全一致。
 """
 
-from typing import Dict, Any
+import logging
+from typing import Any, Dict
+
 from src.services.llm_service import llm_service
+from src.agents._helpers import (
+    _evidence_to_dicts,
+    _format_evidence_context,
+    _format_recent_history,
+    _question_type_and_topic,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class MainInterviewerAgent:
-    """主导面试官智能体，负责生成问题并评估回答"""
+    """主面试官智能体：生成开场问题或基于上下文追问。"""
 
     def __init__(self):
         self.llm = llm_service
 
-    async def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
-        """处理当前状态并生成下一个动作"""
-        session_id = state.get("session_id", "")
-        messages = state.get("messages", [])
-        questions_asked = state.get("questions_asked", 0)
+    async def generate_opening_question(self, state: Dict[str, Any]) -> Dict[str, Any]:
+        extracted_info = state.get("extracted_info", {}) or {}
+        evidence = _evidence_to_dicts(extracted_info.get("match_evidence", []))
+        evidence_context = _format_evidence_context(evidence)
+        job_description = extracted_info.get("job_description") or "通用岗位"
 
-        # 首次调用时初始化
-        if questions_asked == 0:
-            state["messages"] = []
-            state["skill_scores"] = {}
-            state["behavior_scores"] = {}
-            state["current_agent"] = "MAIN"
+        prompt = (
+            "请用中文为以下岗位生成一个面试的开场问题，要求友好、开放式，邀请候选人自我介绍。\n"
+            f"岗位描述：{job_description[:500]}\n"
+            f"可参考证据：\n{evidence_context}\n"
+            "只返回问题文本，不要任何其他内容。"
+        )
+        try:
+            opening = await llm_service.agenerate(prompt, "你是一位专业的面试官。")
+        except Exception as exc:
+            logger.warning(f"[interview_graph] opening generation failed: {exc}")
+            opening = ""
 
-            # 生成开场问题
-            opening_question = await self._generate_opening_question(state)
-            state["current_question"] = {
-                "question": opening_question,
-                "question_type": "OPENING",
-                "expected_skills": []
-            }
-            return state
-
-        # 获取最新用户消息
-        latest_message = messages[-1] if messages else None
-
-        # 评估回答（如果有）
-        if latest_message and latest_message.get("role") == "candidate":
-            response_quality = await self._evaluate_response(latest_message.get("content", ""), state)
-
-            # 决定下一个问题或结束
-            if questions_asked >= 10:
-                state["is_complete"] = True
-            else:
-                next_question = await self._generate_next_question(state)
-                state["current_question"] = next_question
-        state["questions_asked"] = questions_asked + 1
-
+        state["current_question"] = {
+            "question": (opening or "").strip() or "你好，很高兴和你交流。请先做一下自我介绍，谈谈你的背景和求职动机。",
+            "question_type": "OPENING",
+            "expected_skills": [],
+            "competency": "自我介绍与求职动机",
+            "basisEvidence": evidence,
+            "traceId": extracted_info.get("match_trace_id"),
+        }
+        state["is_complete"] = False
         return state
 
-    def _get_knowledge_context(self, state: Dict[str, Any]) -> str:
-        """
-        获取面试相关的知识库上下文
-        注意：完整的异步集成需要升级面试图
-        目前仅记录上下文检索 - 实际检索发生在异步上下文中
-        """
-        company_id = str(state.get("company_id", ""))
-        if not company_id:
-            return ""
-        # 占位符 - 完整集成需要异步面试图
-        # 同时，skill_evaluator 和 behavior_analyzer 可以直接检索
-        return ""
-
-    async def _generate_opening_question(self, state: Dict[str, Any]) -> str:
-        """基于岗位和简历生成开场问题"""
-        job_id = state.get("job_id", "")
-        resume_id = state.get("resume_id", "")
-        company_id = state.get("company_id", "")
-
+    async def generate_next_question(self, state: Dict[str, Any]) -> Dict[str, Any]:
+        questions_asked = int(state.get("questions_asked", 0) or 0)
         extracted_info = state.get("extracted_info", {}) or {}
-        history_text = extracted_info.get("candidate_profile_summary", "")
+        job_description = extracted_info.get("job_description") or "通用岗位"
+        basis_evidence = _evidence_to_dicts(extracted_info.get("last_question_evidence", []))
+        evidence_context = _format_evidence_context(basis_evidence)
+        evidence_trace_id = extracted_info.get("last_question_trace_id")
+        rank_scores = extracted_info.get("last_rank_scores", [])
+        candidate_message = state.get("candidate_message") or ""
+        previous_q_text = state.get("previous_question_text") or ""
 
-        prompt = f"""你是一位专业的面试官，正在进行面试。
-生成一个热情、友好的开场问题，让候选人有机会介绍自己。
-问题应该是开放式的，邀请候选人分享他们的背景和动机。
+        qtype, topic = _question_type_and_topic(questions_asked)
+        history_context = _format_recent_history(state.get("messages", []))
 
-公司 ID: {company_id}
-岗位 ID: {job_id}
-简历 ID: {resume_id}{history_text}
+        prompt = (
+            f"你是面试官，请根据岗位描述和对话历史，提出一个新的{topic}相关的中文面试问题。\n\n"
+            f"岗位描述：{job_description[:400]}\n"
+        )
+        if evidence_context:
+            prompt += f"可引用证据：\n{evidence_context}\n"
+        if history_context:
+            prompt += f"最近对话历史：\n{history_context}\n\n"
+        if previous_q_text:
+            prompt += f"上一题：{previous_q_text[:300]}\n"
+        prompt += (
+            f"最新回答：{candidate_message[:600]}\n\n"
+            "只返回问题本身，不要任何前缀、说明或额外内容。"
+        )
 
-只返回问题文本，不要添加其他评论。"""
+        try:
+            question_text = await llm_service.agenerate(prompt, "你是一位资深面试官。")
+        except Exception as exc:
+            logger.warning(f"[interview_graph] next question generation failed: {exc}")
+            question_text = ""
 
-        return await self.llm.agenerate(prompt, system_prompt="你是一位专业的面试官。")
+        if not question_text or not question_text.strip():
+            fallbacks = [
+                "可以详细讲讲你最近一个有挑战的项目吗？你在其中具体负责什么？",
+                "在团队协作中，你遇到过最棘手的冲突是什么？是怎么处理的？",
+                "你曾经做过的最复杂的技术决策是什么？为什么这样选？",
+                "请举一个你主动学习新技术或解决新问题的例子。",
+                "你认为你最近 1 年内最大的成长是什么？",
+            ]
+            question_text = fallbacks[questions_asked % len(fallbacks)]
 
-    async def _evaluate_response(self, response: str, state: Dict[str, Any]) -> Dict[str, Any]:
-        """评估候选人的回答质量"""
-        prompt = f"""评估这个面试回答：
-
-回答: {response}
-
-请简要评估：
-1. 沟通清晰度 (1-10)
-2. 与职位的相关性 (1-10)
-3. 整体印象 (1-10)
-
-返回包含分数的 JSON。"""
-
-        result = await self.llm.agenerate(prompt, system_prompt="你是一位专业的面试分析师。")
-        return {"response": response, "evaluation": result}
-
-    async def _generate_next_question(self, state: Dict[str, Any]) -> Dict[str, Any]:
-        """基于上下文生成下一个面试问题"""
-        job_id = state.get("job_id", "")
-        resume_id = state.get("resume_id", "")
-        questions_asked = state.get("questions_asked", 0)
-        current_question = state.get("current_question", {})
-        messages = state.get("messages", [])
-
-        # 从对话历史构建上下文
-        context = "\n".join([
-            f"{msg.get('role', '')}: {msg.get('content', '')}"
-            for msg in messages[-5:]
-        ])
-
-        # 读取候选人历史画像
-        extracted_info_nh = state.get("extracted_info", {}) or {}
-        history_text = extracted_info_nh.get("candidate_profile_summary", "")
-
-        if questions_asked < 3:
-            question_type = "TECHNICAL"
-            topic = "技术技能和经验"
-        elif questions_asked < 6:
-            question_type = "BEHAVIORAL"
-            topic = "问题解决和团队协作"
-        else:
-            question_type = "EXPERIENCE"
-            topic = "过往成就和成长"
-
-        prompt = f"""根据以下面试对话，生成下一个有意义的问题：
-
-对话：
-{context}
-
-岗位 ID: {job_id}
-简历 ID: {resume_id}
-第 {questions_asked + 1} 个问题
-
-生成一个关于 {topic} 的 {question_type.lower()} 问题。
-问题应该根据候选人已经分享的内容进行深入探讨。{history_text}
-
-将问题以 JSON 格式返回，包含：question, question_type, expected_skills。"""
-
-        result = await self.llm.agenerate(prompt, system_prompt="你是一位专业的面试官。")
-        return {
-            "question": result,
-            "question_type": question_type,
-            "expected_skills": []
+        state["current_question"] = {
+            "question": question_text.strip(),
+            "question_type": qtype,
+            "expected_skills": [],
+            "competency": {
+                "TECHNICAL": "技术能力",
+                "BEHAVIORAL": "协作与问题解决",
+                "EXPERIENCE": "项目经验与成长",
+            }.get(qtype, "综合能力"),
+            "basisEvidence": basis_evidence,
+            "traceId": evidence_trace_id,
+            "rankScores": rank_scores,
         }
-
-    def decide_next_agent(self, state: Dict[str, Any]) -> str:
-        """决定下一个路由到的智能体"""
-        questions_asked = state.get("questions_asked", 0)
-        current_question = state.get("current_question", {})
-        question_type = current_question.get("question_type", "OPENING")
-
-        if questions_asked >= 10:
-            return "END"
-
-        if question_type == "TECHNICAL":
-            return "skill_evaluator"
-        elif question_type == "BEHAVIORAL":
-            return "behavior_analyzer"
-        else:
-            return "skill_evaluator"
+        state["questions_asked"] = questions_asked + 1
+        state["is_complete"] = False
+        return state
